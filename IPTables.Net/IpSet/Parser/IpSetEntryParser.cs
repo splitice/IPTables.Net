@@ -87,6 +87,11 @@ namespace IPTables.Net.IpSet.Parser
                 if (set == null) throw new IpTablesNetException($"The set {option} does not exist");
                 _entry.Set = set;
             }
+            else if (!_hasKey)
+            {
+                ParseEntry(_entry, option);
+                _hasKey = true;
+            }
             else if (option == "timeout")
             {
                 _entry.Timeout = int.Parse(GetNextArg(position));
@@ -98,13 +103,8 @@ namespace IPTables.Net.IpSet.Parser
                 ulong.Parse(GetNextArg(position));
                 return 1;
             }
-            else if (_hasKey)
-                throw new IpTablesNetException("Unknown entry option: " + option);
             else
-            {
-                ParseEntry(_entry, option);
-                _hasKey = true;
-            }
+                throw new IpTablesNetException("Unknown entry option: " + option);
 
             return 0;
         }

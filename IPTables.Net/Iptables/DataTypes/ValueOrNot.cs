@@ -23,7 +23,7 @@ namespace IPTables.Net.Iptables.DataTypes
         {
             _value = value;
             _not = not;
-            _hasValue = !EqualityComparer<T>.Default.Equals(value, nullValue);
+            _hasValue = (not && value is not null) || !EqualityComparer<T>.Default.Equals(value, nullValue);
         }
 
         public T Value => _value;
@@ -85,7 +85,7 @@ namespace IPTables.Net.Iptables.DataTypes
             unchecked
             {
                 var hashCode = _not.GetHashCode();
-                hashCode = (hashCode * 397) ^ EqualityComparer<T>.Default.GetHashCode(_value);
+                hashCode = (hashCode * 397) ^ (_hasValue ? EqualityComparer<T>.Default.GetHashCode(_value) : 0);
                 hashCode = (hashCode * 397) ^ _hasValue.GetHashCode();
                 return hashCode;
             }

@@ -36,8 +36,8 @@ namespace IPTables.Net.Iptables.Modules.Connmark
         private UInt32Masked _value = new UInt32Masked(0, DefaultMask);
         private bool _markProvided = false;
 
-        private int _ctMask;
-        private int _nfMask;
+        private int _ctMask = unchecked((int)DefaultMask);
+        private int _nfMask = unchecked((int)DefaultMask);
         private Mode _mode = Mode.SetMark;
 
         public UInt32Masked Value
@@ -165,7 +165,7 @@ namespace IPTables.Net.Iptables.Modules.Connmark
                 if (_markProvided)
                 {
                     sb.Append(OptionSetXMarkLong + " ");
-                    sb.Append(_value.ToString());
+                    sb.Append(_value.ToXMarkString());
                 }
             }
             else

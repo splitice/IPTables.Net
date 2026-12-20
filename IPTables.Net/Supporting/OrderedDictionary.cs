@@ -18,11 +18,8 @@ namespace IPTables.Net.Supporting
         private static readonly string _valueTypeName = typeof(TValue).FullName;
         private static readonly bool _valueTypeIsReferenceType = !typeof(ValueType).IsAssignableFrom(typeof(TValue));
 
-        private Dictionary<TKey, TValue> _dictionary;
-        private List<KeyValuePair<TKey, TValue>> _list;
-        private IEqualityComparer<TKey> _comparer;
+        private readonly System.Collections.Generic.OrderedDictionary<TKey, TValue> _dictionary;
         private object _syncRoot;
-        private int _initialCapacity;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="OrderedDictionary{TKey,TValue}">OrderedDictionary&lt;TKey,TValue&gt;</see> class.
@@ -59,11 +56,7 @@ namespace IPTables.Net.Supporting
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="capacity"/> is less than 0</exception>
         public OrderedDictionary(int capacity, IEqualityComparer<TKey> comparer)
         {
-            if (0 > capacity)
-                throw new ArgumentOutOfRangeException("capacity", "'capacity' must be non-negative");
-
-            _initialCapacity = capacity;
-            _comparer = comparer;
+            _dictionary = new System.Collections.Generic.OrderedDictionary<TKey, TValue>(capacity, comparer);
         }
 
         /// <summary>
@@ -113,52 +106,24 @@ namespace IPTables.Net.Supporting
             throw new ArgumentException("'value' must be of type " + _valueTypeName, "value");
         }
 
-        /// <summary>
-        /// Gets the dictionary object that stores the keys and values
-        /// </summary>
-        /// <value>The dictionary object that stores the keys and values for the <see cref="OrderedDictionary{TKey,TValue}">OrderedDictionary&lt;TKey,TValue&gt;</see></value>
-        /// <remarks>Accessing this property will create the dictionary object if necessary</remarks>
-        private Dictionary<TKey, TValue> Dictionary
-        {
-            get
-            {
-                if (null == _dictionary) _dictionary = new Dictionary<TKey, TValue>(_initialCapacity, _comparer);
-                return _dictionary;
-            }
-        }
-
-        /// <summary>
-        /// Gets the list object that stores the key/value pairs.
-        /// </summary>
-        /// <value>The list object that stores the key/value pairs for the <see cref="OrderedDictionary{TKey,TValue}">OrderedDictionary&lt;TKey,TValue&gt;</see></value>
-        /// <remarks>Accessing this property will create the list object if necessary.</remarks>
-        private List<KeyValuePair<TKey, TValue>> List
-        {
-            get
-            {
-                if (null == _list) _list = new List<KeyValuePair<TKey, TValue>>(_initialCapacity);
-                return _list;
-            }
-        }
-
         IDictionaryEnumerator IOrderedDictionary.GetEnumerator()
         {
-            return Dictionary.GetEnumerator();
+            return ((IDictionary)_dictionary).GetEnumerator();
         }
 
         IDictionaryEnumerator IDictionary.GetEnumerator()
         {
-            return Dictionary.GetEnumerator();
+            return ((IDictionary)_dictionary).GetEnumerator();
         }
 
         IEnumerator IEnumerable.GetEnumerator()
         {
-            return List.GetEnumerator();
+            return _dictionary.GetEnumerator();
         }
 
         IEnumerator<KeyValuePair<TKey, TValue>> IEnumerable<KeyValuePair<TKey, TValue>>.GetEnumerator()
         {
-            return List.GetEnumerator();
+            return _dictionary.GetEnumerator();
         }
 
         /// <summary>
@@ -174,11 +139,7 @@ namespace IPTables.Net.Supporting
         /// <exception cref="ArgumentException">An element with the same key already exists in the <see cref="OrderedDictionary{TKey,TValue}">OrderedDictionary&lt;TKey,TValue&gt;</see>.</exception>
         public void Insert(int index, TKey key, TValue value)
         {
-            if (index > Count || index < 0)
-                throw new ArgumentOutOfRangeException("index");
-
-            Dictionary.Add(key, value);
-            List.Insert(index, new KeyValuePair<TKey, TValue>(key, value));
+            _dictionary.Insert(index, key, value);
         }
 
         /// <summary>
@@ -212,14 +173,7 @@ namespace IPTables.Net.Supporting
         /// index is equal to or greater than <see cref="Count"/>.</exception>
         public void RemoveAt(int index)
         {
-            if (index >= Count || index < 0)
-                throw new ArgumentOutOfRangeException("index",
-                    "'index' must be non-negative and less than the size of the collection");
-
-            var key = List[index].Key;
-
-            List.RemoveAt(index);
-            Dictionary.Remove(key);
+            _dictionary.RemoveAt(index);
         }
 
         /// <summary>
@@ -232,19 +186,8 @@ namespace IPTables.Net.Supporting
         /// index is equal to or greater than <see cref="Count"/>.</exception>
         public TValue this[int index]
         {
-            get => List[index].Value;
-
-            set
-            {
-                if (index >= Count || index < 0)
-                    throw new ArgumentOutOfRangeException("index",
-                        "'index' must be non-negative and less than the size of the collection");
-
-                var key = List[index].Key;
-
-                List[index] = new KeyValuePair<TKey, TValue>(key, value);
-                Dictionary[key] = value;
-            }
+            get => _dictionary.GetAt(index).Value;
+            set => _dictionary.SetAt(index, value);
         }
 
         /// <summary>
@@ -290,8 +233,7 @@ namespace IPTables.Net.Supporting
         /// <exception cref="ArgumentException">An element with the same key already exists in the <see cref="OrderedDictionary{TKey,TValue}">OrderedDictionary&lt;TKey,TValue&gt;</see></exception>
         public int Add(TKey key, TValue value)
         {
-            Dictionary.Add(key, value);
-            List.Add(new KeyValuePair<TKey, TValue>(key, value));
+            _dictionary.Add(key, value);
             return Count - 1;
         }
 
@@ -317,8 +259,7 @@ namespace IPTables.Net.Supporting
         /// <remarks>The capacity is not changed as a result of calling this method.</remarks>
         public void Clear()
         {
-            Dictionary.Clear();
-            List.Clear();
+            _dictionary.Clear();
         }
 
         /// <summary>
@@ -329,7 +270,7 @@ namespace IPTables.Net.Supporting
         /// <exception cref="ArgumentNullException"><paramref name="key"/> is <null/></exception>
         public bool ContainsKey(TKey key)
         {
-            return Dictionary.ContainsKey(key);
+            return _dictionary.ContainsKey(key);
         }
 
         /// <summary>
@@ -375,24 +316,7 @@ namespace IPTables.Net.Supporting
         /// <remarks>This method performs a linear search; therefore it has a cost of O(n) at worst.</remarks>
         public int IndexOfKey(TKey key)
         {
-            if (null == key)
-                throw new ArgumentNullException("key");
-
-            for (var index = 0; index < List.Count; index++)
-            {
-                var entry = List[index];
-                var next = entry.Key;
-                if (null != _comparer)
-                {
-                    if (_comparer.Equals(next, key)) return index;
-                }
-                else if (next.Equals(key))
-                {
-                    return index;
-                }
-            }
-
-            return -1;
+            return _dictionary.IndexOf(key);
         }
 
         /// <summary>
@@ -402,18 +326,7 @@ namespace IPTables.Net.Supporting
         /// <returns><see langword="true"/> if the key was found and the corresponding element was removed; otherwise, <see langword="false"/></returns>
         public bool Remove(TKey key)
         {
-            if (null == key)
-                throw new ArgumentNullException("key");
-
-            var index = IndexOfKey(key);
-            if (index >= 0)
-                if (Dictionary.Remove(key))
-                {
-                    List.RemoveAt(index);
-                    return true;
-                }
-
-            return false;
+            return _dictionary.Remove(key);
         }
 
         /// <summary>
@@ -439,19 +352,8 @@ namespace IPTables.Net.Supporting
         /// <value>The value associated with the specified key. If the specified key is not found, attempting to get it returns <null/>, and attempting to set it creates a new element using the specified key.</value>
         public TValue this[TKey key]
         {
-            get => Dictionary[key];
-            set
-            {
-                if (Dictionary.ContainsKey(key))
-                {
-                    Dictionary[key] = value;
-                    List[IndexOfKey(key)] = new KeyValuePair<TKey, TValue>(key, value);
-                }
-                else
-                {
-                    Add(key, value);
-                }
-            }
+            get => _dictionary[key];
+            set => _dictionary[key] = value;
         }
 
         /// <summary>
@@ -473,14 +375,14 @@ namespace IPTables.Net.Supporting
         /// <remarks>The <see cref="M:CopyTo"/> method preserves the order of the elements in the <see cref="OrderedDictionary{TKey,TValue}">OrderedDictionary&lt;TKey,TValue&gt;</see></remarks>
         void ICollection.CopyTo(Array array, int index)
         {
-            ((ICollection) List).CopyTo(array, index);
+            ((ICollection)_dictionary).CopyTo(array, index);
         }
 
         /// <summary>
         /// Gets the number of key/values pairs contained in the <see cref="OrderedDictionary{TKey,TValue}">OrderedDictionary&lt;TKey,TValue&gt;</see> collection.
         /// </summary>
         /// <value>The number of key/value pairs contained in the <see cref="OrderedDictionary{TKey,TValue}">OrderedDictionary&lt;TKey,TValue&gt;</see> collection.</value>
-        public int Count => List.Count;
+        public int Count => _dictionary.Count;
 
         /// <summary>
         /// Gets a value indicating whether access to the <see cref="OrderedDictionary{TKey,TValue}">OrderedDictionary&lt;TKey,TValue&gt;</see> object is synchronized (thread-safe).
@@ -506,7 +408,7 @@ namespace IPTables.Net.Supporting
         /// </summary>
         /// <value>An <see cref="T:System.Collections.Generic.ICollection{TKey}">ICollection&lt;TKey&gt;</see> object containing the keys in the <see cref="OrderedDictionary{TKey,TValue}">OrderedDictionary&lt;TKey,TValue&gt;</see>.</value>
         /// <remarks>The returned <see cref="T:System.Collections.Generic.ICollection{TKey}">ICollection&lt;TKey&gt;</see> object is not a static copy; instead, the collection refers back to the keys in the original <see cref="OrderedDictionary{TKey,TValue}">OrderedDictionary&lt;TKey,TValue&gt;</see>. Therefore, changes to the <see cref="OrderedDictionary{TKey,TValue}">OrderedDictionary&lt;TKey,TValue&gt;</see> continue to be reflected in the key collection.</remarks>
-        public ICollection<TKey> Keys => Dictionary.Keys;
+        public ICollection<TKey> Keys => _dictionary.Keys;
 
         /// <summary>
         /// Gets the value associated with the specified key.
@@ -516,7 +418,7 @@ namespace IPTables.Net.Supporting
         /// <returns><see langword="true"/> if the <see cref="OrderedDictionary{TKey,TValue}">OrderedDictionary&lt;TKey,TValue&gt;</see> contains an element with the specified key; otherwise, <see langword="false"/>.</returns>
         public bool TryGetValue(TKey key, out TValue value)
         {
-            return Dictionary.TryGetValue(key, out value);
+            return _dictionary.TryGetValue(key, out value);
         }
 
         /// <summary>
@@ -524,7 +426,7 @@ namespace IPTables.Net.Supporting
         /// </summary>
         /// <value>An <see cref="T:ICollection{TValue}">ICollection&lt;TValue&gt;</see> object containing the values in the <see cref="OrderedDictionary{TKey,TValue}">OrderedDictionary&lt;TKey,TValue&gt;</see>.</value>
         /// <remarks>The returned <see cref="T:ICollection{TValue}">ICollection&lt;TKey&gt;</see> object is not a static copy; instead, the collection refers back to the values in the original <see cref="OrderedDictionary{TKey,TValue}">OrderedDictionary&lt;TKey,TValue&gt;</see>. Therefore, changes to the <see cref="OrderedDictionary{TKey,TValue}">OrderedDictionary&lt;TKey,TValue&gt;</see> continue to be reflected in the value collection.</remarks>
-        public ICollection<TValue> Values => Dictionary.Values;
+        public ICollection<TValue> Values => _dictionary.Values;
 
         /// <summary>
         /// Adds the specified value to the <see cref="OrderedDictionary{TKey,TValue}">OrderedDictionary&lt;TKey,TValue&gt;</see> with the specified key.
@@ -542,7 +444,7 @@ namespace IPTables.Net.Supporting
         /// <returns><see langword="true"/> if <paramref name="keyValuePair"/> is found in the <see cref="OrderedDictionary{TKey,TValue}">OrderedDictionary&lt;TKey,TValue&gt;</see>; otherwise, <see langword="false"/>.</returns>
         bool ICollection<KeyValuePair<TKey, TValue>>.Contains(KeyValuePair<TKey, TValue> item)
         {
-            return ((ICollection<KeyValuePair<TKey, TValue>>) Dictionary).Contains(item);
+            return ((ICollection<KeyValuePair<TKey, TValue>>)_dictionary).Contains(item);
         }
 
         /// <summary>
@@ -552,7 +454,7 @@ namespace IPTables.Net.Supporting
         /// <param name="arrayIndex">The zero-based index in <paramref name="array"/> at which copying begins.</param>
         void ICollection<KeyValuePair<TKey, TValue>>.CopyTo(KeyValuePair<TKey, TValue>[] array, int arrayIndex)
         {
-            ((ICollection<KeyValuePair<TKey, TValue>>) Dictionary).CopyTo(array, arrayIndex);
+            ((ICollection<KeyValuePair<TKey, TValue>>)_dictionary).CopyTo(array, arrayIndex);
         }
 
         /// <summary>
@@ -562,7 +464,7 @@ namespace IPTables.Net.Supporting
         /// <returns><see langword="true"/> if the key and value represented by <paramref name="keyValuePair"/> is successfully found and removed; otherwise, <see langword="false"/>. This method returns <see langword="false"/> if <paramref name="keyValuePair"/> is not found in the <see cref="OrderedDictionary{TKey,TValue}">OrderedDictionary&lt;TKey,TValue&gt;</see>.</returns>
         bool ICollection<KeyValuePair<TKey, TValue>>.Remove(KeyValuePair<TKey, TValue> item)
         {
-            return Remove(item.Key);
+            return ((ICollection<KeyValuePair<TKey, TValue>>)_dictionary).Remove(item);
         }
     }
 }

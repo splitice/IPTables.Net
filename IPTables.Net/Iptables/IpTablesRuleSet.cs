@@ -80,20 +80,29 @@ namespace IPTables.Net.Iptables
         public void ApplyCommand(IpTablesCommand command)
         {
             var chain = Chains.GetChain(command.ChainName, command.Table);
+            if (command.Type == IpTablesCommandType.Delete && command.Offset >= 0)
+            {
+                chain.DeleteRule(command.Offset);
+                return;
+            }
+
+            var rule = command.Rule?.CopyToChain(chain) ?? throw new IpTablesNetException("Missing rule specification");
 
             switch (command.Type)
             {
                 case IpTablesCommandType.Add:
-                    chain.AddRule(command.Rule);
+                    chain.AddRule(rule);
                     return;
                 case IpTablesCommandType.Delete:
-                    chain.DeleteRule(command.Offset);
+                    var index = chain.Rules.FindIndex(rule.Compare);
+                    if (index < 0) throw new IpTablesNetException("Could not find rule to delete in " + chain.Name);
+                    chain.DeleteRule(index);
                     return;
                 case IpTablesCommandType.Replace:
-                    chain.ReplaceRule(command.Offset, command.Rule);
+                    chain.ReplaceRule(command.Offset, rule);
                     return;
                 case IpTablesCommandType.Insert:
-                    chain.InsertRule(command.Offset, command.Rule);
+                    chain.InsertRule(command.Offset == -1 ? 0 : command.Offset, rule);
                     return;
             }
 

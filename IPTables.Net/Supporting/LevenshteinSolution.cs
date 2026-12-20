@@ -1,8 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Linq;
-using System.Text;
 
 namespace IPTables.Net.Supporting
 {
@@ -10,20 +8,6 @@ namespace IPTables.Net.Supporting
     {
         private int[,] Matrix(T[] s, T[] t)
         {
-            var one = new int[1, 1];
-            one[0, 0] = 0;
-            if (s.Length == 0)
-            {
-                if (t.Length != 0) one[0, 0] = t.Length;
-                return one;
-            }
-
-            if (t.Length == 0)
-            {
-                if (s.Length != 0) one[0, 0] = t.Length;
-                return one;
-            }
-
             var d = new int[s.Length + 1, t.Length + 1];
 
             for (var i = 0; i <= d.GetUpperBound(0); i += 1) d[i, 0] = i;
@@ -62,7 +46,7 @@ namespace IPTables.Net.Supporting
             var currentX = d.GetUpperBound(1);
             var currentValue = d[currentY, currentX];
 
-            while (currentX != 0 && currentY != 0)
+            while (currentX != 0 || currentY != 0)
             {
                 int up = int.MaxValue, left = int.MaxValue, diagonal = int.MaxValue;
                 var minus1 = currentValue - 1;
@@ -122,22 +106,10 @@ namespace IPTables.Net.Supporting
 
             foreach (var o in ops)
             {
-                Debug.Assert(iT >= 0);
-                switch (o)
-                {
-                    case OperationType.Noop:
-                    case OperationType.Deletion:
-                        instructions.Add(new Instruction(o, default));
-                        break;
-                    case OperationType.Insertion:
-                        instructions.Add(new Instruction(o, t[iT]));
-                        break;
-                    case OperationType.Update:
-                        instructions.Add(new Instruction(o, t[iT]));
-                        break;
-                }
-
-                iT--;
+                // Backtracking consumes a target element for every operation except deletion.
+                var value = o == OperationType.Insertion || o == OperationType.Update ? t[iT] : default;
+                instructions.Add(new Instruction(o, value));
+                if (o != OperationType.Deletion) iT--;
             }
 
             Debug.Assert(iT == -1);
@@ -151,7 +123,6 @@ namespace IPTables.Net.Supporting
             var iT = source.Length - 1;
             foreach (var i in instructions)
             {
-                Debug.Assert(iT >= 0);
                 switch (i.Op)
                 {
                     case OperationType.Noop:
@@ -160,8 +131,9 @@ namespace IPTables.Net.Supporting
                         newArray.RemoveAt(iT);
                         break;
                     case OperationType.Insertion:
-                        newArray.Insert(iT, i.Value);
-                        break;
+                        // Insert before the completed suffix without consuming a source element.
+                        newArray.Insert(iT + 1, i.Value);
+                        continue;
                     case OperationType.Update:
                         newArray[iT] = i.Value;
                         break;
@@ -171,7 +143,6 @@ namespace IPTables.Net.Supporting
             }
 
             Debug.Assert(iT == -1);
-            Debug.Assert(source.Length == newArray.Count);
 
             return newArray.ToArray();
         }

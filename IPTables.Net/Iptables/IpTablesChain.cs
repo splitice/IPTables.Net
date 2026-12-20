@@ -88,19 +88,25 @@ namespace IPTables.Net.Iptables
         public void Sync(IIPTablesAdapterClient client, IEnumerable<IpTablesRule> with,
             IRuleSync sync)
         {
+            // Binary edits take effect immediately. A rejected batch leaves the original rules in place.
+            var original = client is IPTablesBinaryAdapterClient ? null : Rules.ToArray();
             client.StartTransaction();
 
             try
             {
                 SyncInternal(client, with, sync);
+                client.EndTransactionCommit();
             }
             catch
             {
-                client.EndTransactionRollback();
+                try { client.EndTransactionRollback(); } catch { /* Preserve the original failure. */ }
+                if (original != null)
+                {
+                    Rules.Clear();
+                    Rules.AddRange(original);
+                }
                 throw;
             }
-
-            client.EndTransactionCommit();
         }
 
         public void Delete(IIPTablesAdapterClient client, bool flush = false)

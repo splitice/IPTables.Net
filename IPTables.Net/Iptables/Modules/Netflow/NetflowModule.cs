@@ -18,6 +18,9 @@ namespace IPTables.Net.Iptables.Modules.Netflow
             return true;
         }
 
+        // The NETFLOW target has no options, so every instance compares equal.
+        public override int GetHashCode() => 0;
+
         public bool NeedsLoading => false;
 
         public int Feed(CommandParser parser, bool not)

@@ -105,7 +105,7 @@ namespace IPTables.Net.Iptables.Modules.Mark
             if (_markProvided)
             {
                 sb.Append(OptionSetXMarkLong + " ");
-                sb.Append(_mark.ToString());
+                sb.Append(_mark.ToXMarkString());
             }
 
             return sb.ToString();

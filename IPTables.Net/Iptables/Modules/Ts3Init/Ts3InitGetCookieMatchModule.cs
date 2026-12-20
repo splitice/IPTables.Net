@@ -84,7 +84,7 @@ namespace IPTables.Net.Iptables.Modules.Ts3Init
         {
             unchecked
             {
-                return (MinClient.GetHashCode() * 397) ^ (int) CheckTime;
+                return (MinClient.GetHashCode() * 397) ^ CheckTime.GetHashCode();
             }
         }
     }

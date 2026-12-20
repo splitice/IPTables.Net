@@ -12,6 +12,7 @@ namespace IPTables.Net.Iptables.Modules.State
         private const string OptionState = "--state";
 
         public ConnectionStateSet State = null;
+        public bool Negated { get; set; }
 
         public StateModule(int version) : base(version)
         {
@@ -21,7 +22,7 @@ namespace IPTables.Net.Iptables.Modules.State
         {
             if (ReferenceEquals(null, other)) return false;
             if (ReferenceEquals(this, other)) return true;
-            return Equals(State, other.State);
+            return Negated == other.Negated && Equals(State, other.State);
         }
 
         public bool NeedsLoading => true;
@@ -32,6 +33,7 @@ namespace IPTables.Net.Iptables.Modules.State
             {
                 case OptionState:
                     State = ConnectionStateSet.Parse(parser.GetNextArg());
+                    Negated = not;
                     return 1;
             }
 
@@ -44,6 +46,7 @@ namespace IPTables.Net.Iptables.Modules.State
 
             if (State != null)
             {
+                if (Negated) sb.Append("! ");
                 sb.Append(OptionState + " ");
                 sb.Append(State);
             }
@@ -75,7 +78,7 @@ namespace IPTables.Net.Iptables.Modules.State
 
         public override int GetHashCode()
         {
-            return State != null ? State.GetHashCode() : 0;
+            return HashCode.Combine(State, Negated);
         }
     }
 }

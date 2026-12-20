@@ -50,23 +50,15 @@ namespace IPTables.Net.Iptables.Modules.Recent
             if (version == 6) Mask = IPv6Max;
         }
 
+        // Both families use an all-ones mask for the default host match.
+        private IPAddress ComparisonMask => Equals(Mask, IPv6Max) ? IPAddress.Broadcast : Mask;
+
         public bool Equals(RecentModule other)
         {
             if (ReferenceEquals(null, other)) return false;
             if (ReferenceEquals(this, other)) return true;
 
-            if (!Mask.Equals(other.Mask))
-            {
-                if (other.Mask == null || Mask == null) return false;
-
-                if (!(Equals(other.Mask, IPAddress.Parse("255.255.255.255")) ||
-                      Equals(other.Mask, IPAddress.Parse("ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"))
-                        ) && !(Equals(Mask, IPAddress.Parse("255.255.255.255")) ||
-                               Equals(Mask, IPAddress.Parse("ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"))
-                        )
-                )
-                    return false;
-            }
+            if (!Equals(ComparisonMask, other.ComparisonMask)) return false;
 
             return Mode.Equals(other.Mode) && string.Equals(Name, other.Name) && Rsource.Equals(other.Rsource) &&
                    Seconds == other.Seconds && Reap.Equals(other.Reap) && HitCount == other.HitCount &&
@@ -254,7 +246,7 @@ namespace IPTables.Net.Iptables.Modules.Recent
                 hashCode = (hashCode * 397) ^ Reap.GetHashCode();
                 hashCode = (hashCode * 397) ^ HitCount.GetHashCode();
                 hashCode = (hashCode * 397) ^ Rttl.GetHashCode();
-                hashCode = (hashCode * 397) ^ Mask.GetHashCode();
+                hashCode = (hashCode * 397) ^ (ComparisonMask?.GetHashCode() ?? 0);
                 return hashCode;
             }
         }

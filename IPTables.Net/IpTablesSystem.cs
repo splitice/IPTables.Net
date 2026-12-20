@@ -81,15 +81,12 @@ namespace IPTables.Net
 
         public IpTablesChain AddChain(IIPTablesAdapterClient client, IpTablesChain chain, bool addRules = false)
         {
-            client.AddChain(chain.Table, chain.Name);
-
+            var created = AddChain(client, chain.Name, chain.Table, chain.IpVersion);
             if (addRules)
-                foreach (var r in chain.Rules)
-                    r.AddRule();
-            else
-                chain = new IpTablesChain(chain.Table, chain.Name, chain.IpVersion, chain.System);
+                foreach (var rule in chain.Rules)
+                    rule.CopyToChain(created).AddRule(client);
 
-            return chain;
+            return created;
         }
 
 
@@ -111,7 +108,8 @@ namespace IPTables.Net
 
         public IpTablesChain AddChain(IpTablesChain chain, bool addRules = false)
         {
-            return AddChain(chain.Name, chain.Table, chain.IpVersion);
+            using var client = GetTableAdapter(chain.IpVersion);
+            return AddChain(client, chain, addRules);
         }
 
 

@@ -1,66 +1,63 @@
-﻿using System;
-using System.Collections.Generic;
 using System.Linq;
-using System.Text;
 using IPTables.Net.Supporting;
 
 namespace IPTables.Net.Tests
 {
     public class LevensheteinSolutionTest
     {
-        [Fact(Skip = "igonre")]
-        public void DistanceTest()
+        [Theory]
+        [InlineData("", "", 0)]
+        [InlineData("", "abc", 3)]
+        [InlineData("abc", "", 3)]
+        [InlineData("same", "same", 0)]
+        [InlineData("kitten", "sitting", 3)]
+        [InlineData("democrat", "republican", 8)]
+        public void DistanceIsSymmetric(string source, string target, int expected)
         {
-            String s = "democrat";
-            String t = "republican";
+            var solution = new LevenshteinSolution<char>();
+            var from = source.ToCharArray();
+            var to = target.ToCharArray();
 
-            LevenshteinSolution<char> l = new LevenshteinSolution<char>();
-            var distance = l.GetDistance(s.ToCharArray(), t.ToCharArray());
-
-            Assert.Equal(8, distance);
+            Assert.Equal(expected, solution.GetDistance(from, to));
+            Assert.Equal(expected, solution.GetDistance(to, from));
         }
 
-        [Fact(Skip = "igonre")]
-        public void InstructionsTest()
+        [Theory]
+        [InlineData("", "")]
+        [InlineData("", "xyz")]
+        [InlineData("xyz", "")]
+        [InlineData("bc", "abcd")]
+        [InlineData("abcd", "bc")]
+        [InlineData("abcd", "abxycd")]
+        [InlineData("abxycd", "abcd")]
+        [InlineData("abcdef", "xabydf")]
+        [InlineData("democrat", "republican")]
+        public void InstructionsProduceTargetWithoutChangingSource(string source, string target)
         {
-            String s = "democrat";
-            String t = "republican";
+            var solution = new LevenshteinSolution<char>();
+            var from = source.ToCharArray();
+            var instructions = solution.GetInstructions(from, target.ToCharArray());
 
-            LevenshteinSolution<char> l = new LevenshteinSolution<char>();
-            var instructions = l.GetInstructions(s.ToCharArray(), t.ToCharArray());
-
-            var applied = l.ApplyInstructions(s.ToCharArray(), instructions);
-
-            string tApplied = new string(applied);
-
-            Assert.Equal(t, tApplied);
+            Assert.Equal(target, new string(solution.ApplyInstructions(from, instructions)));
+            Assert.Equal(source, new string(from));
         }
 
-        [Fact(Skip = "igonre")]
-        public void InstructionsBulkTest()
+        [Fact]
+        public void AllShortBinaryStringsReplayWithMinimumEditCount()
         {
-            var chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-            var random = new Random();
-            LevenshteinSolution<char> l = new LevenshteinSolution<char>();
-
-            for (int i = 0; i < 100; i++)
+            string[] words = { "", "a", "b", "aa", "ab", "ba", "bb",
+                "aaa", "aab", "aba", "abb", "baa", "bab", "bba", "bbb" };
+            var solution = new LevenshteinSolution<char>();
+            foreach (var source in words)
+            foreach (var target in words)
             {
-                String s = new string(
-                    Enumerable.Repeat(chars, 8)
-                              .Select(a => a[random.Next(a.Length)])
-                              .ToArray());
-                String t = new string(
-                    Enumerable.Repeat(chars, 8)
-                            .Select(a => a[random.Next(s.Length)])
-                            .ToArray());
+                var from = source.ToCharArray();
+                var to = target.ToCharArray();
+                var instructions = solution.GetInstructions(from, to);
+                int edits = instructions.Count(i => i.Op != LevenshteinSolution<char>.OperationType.Noop);
 
-                var instructions = l.GetInstructions(s.ToCharArray(), t.ToCharArray());
-
-                var applied = l.ApplyInstructions(s.ToCharArray(), instructions);
-
-                string tApplied = new string(applied);
-
-                Assert.Equal(t, tApplied);
+                Assert.Equal(solution.GetDistance(from, to), edits);
+                Assert.Equal(target, new string(solution.ApplyInstructions(from, instructions)));
             }
         }
     }

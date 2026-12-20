@@ -100,44 +100,39 @@ namespace IPTables.Net.Iptables.Helpers
         public static void DestinationPortIpSetter(IpTablesRule rule, List<PortOrRange> ranges, string setName,
             IpSetSets sets)
         {
-            var system = rule.Chain.System as IpTablesSystem;
-            IpSetSet set;
+            var ports = CompressRanges(ranges);
+            if (ports.Count == 0 || ports[^1].UpperPort > ushort.MaxValue)
+                throw new ArgumentOutOfRangeException(nameof(ranges));
+
+            // Decide from the requested ranges so reusing a complemented set keeps its negation.
+            var inverted = ports.Sum(r => r.UpperPort - r.LowerPort + 1) >= ushort.MaxValue / 2;
             if (!sets.HasSet(setName))
             {
-                set = new IpSetSet(IpSetType.Bitmap | IpSetType.Port, setName, 0,
-                    PosixFamilyHelpers.GetIpFamily(rule.IpVersion), system, IpSetSyncMode.SetAndEntries);
+                var set = new IpSetSet(IpSetType.Bitmap | IpSetType.Port, setName, 0,
+                    PosixFamilyHelpers.GetIpFamily(rule.IpVersion), rule.Chain.System, IpSetSyncMode.SetAndEntries);
+                if ((ports[0].LowerPort == 0) != inverted)
+                    set.BitmapRange = new PortOrRange(0, ushort.MaxValue, '-');
+
+                void AddPorts(uint start, uint endExclusive)
+                {
+                    for (var i = start; i < endExclusive; i++)
+                        set.Entries.Add(new IpSetEntry(set, port: (int)i));
+                }
+
+                uint next = 0;
+                foreach (var range in ports)
+                {
+                    if (inverted) AddPorts(next, range.LowerPort);
+                    else AddPorts(range.LowerPort, range.UpperPort + 1);
+                    next = range.UpperPort + 1;
+                }
+                if (inverted) AddPorts(next, ushort.MaxValue + 1);
                 sets.AddSet(set);
-
-                foreach (var r in ranges)
-                    for (var i = r.LowerPort; i <= r.UpperPort; i++)
-                        set.Entries.Add(new IpSetEntry(set, null, null, (ushort) i));
-
-                if (set.Entries.Count == 0) throw new Exception("Entries should not be zero");
-            }
-            else
-            {
-                set = sets.GetSetByName(setName);
             }
 
             var ipsetModule = rule.GetModuleOrLoad<SetMatchModule>("set");
             ipsetModule.MatchSetFlags = "dst";
-
-            if (set.Entries.Count >= ushort.MaxValue / 2)
-            {
-                var ports = new HashSet<ushort>(set.Entries.Select(a => (ushort) a.Port));
-                set.Entries.Clear();
-                for (ushort i = 1; i < ushort.MaxValue; i++)
-                    if (!ports.Contains(i))
-                        set.Entries.Add(new IpSetEntry(set, null, null, i));
-
-                if (set.Entries.Count == 0) set.Entries.Add(new IpSetEntry(set, null, null, 0)); // a hack
-
-                ipsetModule.MatchSet = new ValueOrNot<string>(setName, true);
-            }
-            else
-            {
-                ipsetModule.MatchSet = new ValueOrNot<string>(setName);
-            }
+            ipsetModule.MatchSet = new ValueOrNot<string>(setName, inverted);
         }
 
         public static void SourcePortSetter(IpTablesRule rule, List<PortOrRange> ranges)

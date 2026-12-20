@@ -88,6 +88,12 @@ namespace IPTables.Net.Iptables.Modules.Core
                    Source.Equals(other.Source) && string.Equals(Target, other.Target) && TargetMode == other.TargetMode;
         }
 
+        public override int GetHashCode()
+        {
+            return HashCode.Combine(Destination, Fragmented, InInterface, OutInterface, Protocol,
+                SetCounters, Source, HashCode.Combine(Target, TargetMode));
+        }
+
         public bool NeedsLoading => false;
 
         public int Feed(CommandParser parser, bool not)
