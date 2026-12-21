@@ -130,20 +130,14 @@ namespace IPTables.Net.Iptables.Modules.Statistic
 
         public bool Equals(StatisticModule other)
         {
-            if (Mode != other.Mode) return false;
-            if (Mode == Modes.Nth) return Every.Equals(other.Every);
-            return Packet.Equals(other.Packet);
+            // Every also stores the fixed-point probability in random mode.
+            return other != null && Mode == other.Mode && Every.Equals(other.Every) &&
+                   (Mode != Modes.Nth || Packet == other.Packet);
         }
 
         public override int GetHashCode()
         {
-            unchecked
-            {
-                var hashCode = (int) Mode;
-                hashCode = (hashCode * 397) ^ Every.GetHashCode();
-                hashCode = (hashCode * 397) ^ (int) Packet;
-                return hashCode;
-            }
+            return HashCode.Combine(Mode, Every, Mode == Modes.Nth ? Packet : 0);
         }
     }
 }

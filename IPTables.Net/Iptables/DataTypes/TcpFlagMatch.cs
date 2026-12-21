@@ -28,10 +28,9 @@ namespace IPTables.Net.Iptables.DataTypes
 
         public override string ToString()
         {
-            var ret = "";
-            ret += Comparing.Select(GetFlag).Aggregate((current, next) => current + "," + next);
-            ret += " " + MustHave.Select(GetFlag).Aggregate((current, next) => current + "," + next);
-            return ret;
+            static string Format(HashSet<TcpFlag> flags) =>
+                flags.Count == 0 ? "NONE" : string.Join(",", flags.Select(GetFlag));
+            return Format(Comparing) + " " + Format(MustHave);
         }
 
         private static TcpFlag GetFlag(string sFlag)

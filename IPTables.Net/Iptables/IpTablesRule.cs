@@ -203,6 +203,14 @@ namespace IPTables.Net.Iptables
             return new IpTablesRule(this);
         }
 
+        internal IpTablesRule CopyToChain(IpTablesChain chain)
+        {
+            var copy = new IpTablesRule(chain.System, chain) { Counters = Counters };
+            foreach (var module in _moduleData)
+                copy._moduleData.Add(module.Key, (IIpTablesModule)module.Value.Clone());
+            return copy;
+        }
+
         /// <summary>
         /// Get the command parameters that would be necessary to define this rule
         /// </summary>

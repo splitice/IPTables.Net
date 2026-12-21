@@ -136,6 +136,12 @@ namespace IPTables.Net.Iptables.Adapter.Client
 
         public override void AddRule(string command)
         {
+            if (!_inTransaction)
+            {
+                new IPTablesBinaryAdapterClient(_ipVersion, _system, _iptablesBinary).AddRule(command);
+                return;
+            }
+
             var table = ExtractTable(command);
             var iface = GetInterface(table);
             if (iface.ExecuteCommand(_iptablesBinary + " " + command) != 1)
@@ -179,8 +185,11 @@ namespace IPTables.Net.Iptables.Adapter.Client
         {
             if (_inTransaction)
             {
-                if (flush) GetInterface(table).FlushChain(chainName);
-                GetInterface(table).DeleteChain(chainName);
+                var iface = GetInterface(table);
+                if (flush && !iface.FlushChain(chainName))
+                    throw new IpTablesNetException($"Failed to flush chain {chainName} in {table}: {iface.GetErrorString()}");
+                if (!iface.DeleteChain(chainName))
+                    throw new IpTablesNetException($"Failed to delete chain {chainName} in {table}: {iface.GetErrorString()}");
                 return;
             }
 

@@ -109,6 +109,7 @@ namespace IPTables.Net.Iptables.Modules.TProxy
 
         protected bool Equals(TProxyModule other)
         {
+            if (_markProvided != other._markProvided) return false;
             if (_markProvided)
                 if (_mark != other._mark || _mask != other._mask)
                     return false;

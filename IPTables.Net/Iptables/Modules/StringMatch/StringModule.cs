@@ -45,7 +45,7 @@ namespace IPTables.Net.Iptables.Modules.StringMatch
                 hex.AppendFormat("{0:x2}", b);
 
             hex.Append("|");
-            SetHexString(hex.ToString());
+            SetHexString(hex.ToString(), not);
         }
 
         public void SetHexString(string pattern, bool not = false)
