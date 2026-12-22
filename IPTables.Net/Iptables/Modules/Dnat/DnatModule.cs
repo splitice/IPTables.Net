@@ -16,7 +16,7 @@ namespace IPTables.Net.Iptables.Modules.Dnat
 
         public bool Persistent { get; set; } = false;
         public bool Random { get; set; } = false;
-        public IPPortOrRange ToDestination { get; set; } = new IPPortOrRange(IPAddress.Any);
+        public IPPortOrRange ToDestination { get; set; } = IPPortOrRange.Unspecified;
 
         public DnatModule(int version) : base(version)
         {
@@ -56,7 +56,7 @@ namespace IPTables.Net.Iptables.Modules.Dnat
         {
             var sb = new StringBuilder();
 
-            if (!Equals(ToDestination.LowerAddress, IPAddress.Any))
+            if (ToDestination.IsSpecified)
             {
                 sb.Append(OptionToDestination + " ");
                 sb.Append(ToDestination);

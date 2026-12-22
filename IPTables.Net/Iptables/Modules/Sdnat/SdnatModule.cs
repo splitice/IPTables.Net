@@ -21,8 +21,8 @@ namespace IPTables.Net.Iptables.Modules.Sdnat
         public bool Persistent = false;
         public bool Random = false;
         public bool Seqadj = false;
-        public IPPortOrRange ToSource = new IPPortOrRange(IPAddress.Any);
-        public IPPortOrRange ToDestination = new IPPortOrRange(IPAddress.Any);
+        public IPPortOrRange ToSource = IPPortOrRange.Unspecified;
+        public IPPortOrRange ToDestination = IPPortOrRange.Unspecified;
         public uint CtMark;
         public uint CtMask;
 
@@ -81,13 +81,13 @@ namespace IPTables.Net.Iptables.Modules.Sdnat
         {
             var sb = new StringBuilder();
 
-            if (!Equals(ToSource.LowerAddress, IPAddress.Any))
+            if (ToSource.IsSpecified)
             {
                 sb.Append(OptionToSource + " ");
                 sb.Append(ToSource);
             }
 
-            if (!Equals(ToDestination.LowerAddress, IPAddress.Any))
+            if (ToDestination.IsSpecified)
             {
                 if (sb.Length != 0)
                     sb.Append(" ");

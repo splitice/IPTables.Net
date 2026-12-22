@@ -16,7 +16,7 @@ namespace IPTables.Net.Iptables.Modules.Snat
 
         public bool Persistent = false;
         public bool Random = false;
-        public IPPortOrRange ToSource = new IPPortOrRange(IPAddress.Any);
+        public IPPortOrRange ToSource = IPPortOrRange.Unspecified;
 
         public SnatModule(int version) : base(version)
         {
@@ -56,7 +56,7 @@ namespace IPTables.Net.Iptables.Modules.Snat
         {
             var sb = new StringBuilder();
 
-            if (!Equals(ToSource.LowerAddress, IPAddress.Any))
+            if (ToSource.IsSpecified)
             {
                 sb.Append(OptionToSource + " ");
                 sb.Append(ToSource);

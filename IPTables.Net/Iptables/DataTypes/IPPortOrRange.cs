@@ -7,7 +7,7 @@ using IPTables.Net.Exceptions;
 
 namespace IPTables.Net.Iptables.DataTypes
 {
-    public struct IPPortOrRange
+    public struct IPPortOrRange : IEquatable<IPPortOrRange>
     {
         private static Regex ParsePattern = new Regex(
             @"^(?:(?:(?:\[(?<ip1_1>[0-9a-fA-F\:\.]+)\]-)?\[(?<ip2_1>[0-9a-fA-F\:\.]+)\](?::(?<port_1>[0-9\-]+))?)|(?:(?:(?<ip1_2>[0-9\.]+)-)?(?<ip2_2>[0-9\.]+)(?::(?<port_2>[0-9\-]+))?)|(?:(?:(?<ip1_3>[0-9a-fA-F\:\.]+)-)?(?<ip2_3>[0-9a-fA-F\:\.]+)))$");
@@ -16,12 +16,16 @@ namespace IPTables.Net.Iptables.DataTypes
         private readonly IPAddress _upperAddress;
         private readonly PortOrRange _port;
         private readonly bool _hasPort;
+        private readonly bool _isSpecified;
 
         public IPPortOrRange(IPAddress lowerAddress, IPAddress upperAddress, PortOrRange port)
             : this(lowerAddress, upperAddress, port, port.LowerPort != 0 || port.UpperPort != 0) { }
 
         /// <summary>Use hasPort to distinguish an explicit zero port from an omitted port.</summary>
         public IPPortOrRange(IPAddress lowerAddress, IPAddress upperAddress, PortOrRange port, bool hasPort)
+            : this(lowerAddress, upperAddress, port, hasPort, true) { }
+
+        private IPPortOrRange(IPAddress lowerAddress, IPAddress upperAddress, PortOrRange port, bool hasPort, bool isSpecified)
         {
             ArgumentNullException.ThrowIfNull(lowerAddress);
             ArgumentNullException.ThrowIfNull(upperAddress);
@@ -33,6 +37,7 @@ namespace IPTables.Net.Iptables.DataTypes
             _upperAddress = upperAddress;
             _port = hasPort ? port : PortOrRange.Any;
             _hasPort = hasPort;
+            _isSpecified = isSpecified;
         }
 
         public IPPortOrRange(IPAddress lowerAddress, IPAddress upperAddress) : this(lowerAddress, upperAddress, PortOrRange.Any) { }
@@ -45,6 +50,21 @@ namespace IPTables.Net.Iptables.DataTypes
 
         public PortOrRange Port => _port;
         public bool HasPort => _hasPort;
+        public bool IsSpecified => _isSpecified;
+
+        internal static IPPortOrRange Unspecified => new IPPortOrRange(IPAddress.Any, IPAddress.Any, PortOrRange.Any, false, false);
+
+        public bool Equals(IPPortOrRange other)
+        {
+            if (!IsSpecified || !other.IsSpecified) return IsSpecified == other.IsSpecified;
+            return Equals(LowerAddress, other.LowerAddress) && Equals(UpperAddress, other.UpperAddress) &&
+                   HasPort == other.HasPort && (!HasPort || Port.Equals(other.Port));
+        }
+
+        public override bool Equals(object obj) => obj is IPPortOrRange other && Equals(other);
+
+        public override int GetHashCode() => !IsSpecified ? 0 :
+            HashCode.Combine(LowerAddress, UpperAddress, HasPort, HasPort ? Port.GetHashCode() : 0);
 
         private string PortStringRepresentation()
         {
@@ -55,6 +75,7 @@ namespace IPTables.Net.Iptables.DataTypes
 
         public override string ToString()
         {
+            if (!IsSpecified) return "";
             var strPort = PortStringRepresentation();
             if (LowerAddress.Equals(UpperAddress))
             {
