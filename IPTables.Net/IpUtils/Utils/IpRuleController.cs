@@ -13,7 +13,8 @@ namespace IPTables.Net.IpUtils.Utils
 
         protected override bool IsSingle(string key)
         {
-            if (key == "not") return true;
+            if (key == "not" || key == "l3mdev" || key == "blackhole" || key == "unreachable" ||
+                key == "prohibit" || key == "nop" || key == "[unresolved]" || key == "[detached]") return true;
             return base.IsSingle(key);
         }
 
@@ -47,6 +48,13 @@ namespace IPTables.Net.IpUtils.Utils
             var result = ParseObject(str, "pref", new[] { ':' });
             if (result != null && !uint.TryParse(result.Pairs["pref"], out _))
                 throw new IpTablesNetException("Invalid rule priority: " + result.Pairs["pref"]);
+            if (result != null && result.Pairs.TryGetValue("lookup", out var table) && table == "[l3mdev-table]")
+            {
+                result.Pairs.Remove("lookup");
+                result.Singles.Add("l3mdev");
+            }
+            result?.Singles.Remove("[unresolved]");
+            result?.Singles.Remove("[detached]");
             return result;
         }
 
