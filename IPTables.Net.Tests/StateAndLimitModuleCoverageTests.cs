@@ -23,7 +23,7 @@ public class StateAndLimitModuleCoverageTests
         foreach (var option in new[] { "--connlimit-mask 0", "--connlimit-daddr", "--connlimit-upto 0", "--connlimit-above 0" })
             yield return new("-A INPUT -m connlimit " + option, "-A INPUT -m connlimit " + option);
         yield return new("-A INPUT -m connlimit --connlimit-above 2 --connlimit-upto 1 --connlimit-mask 24 --connlimit-daddr",
-            "-A INPUT -m connlimit --connlimit-upto 1 --connlimit-above 2 --connlimit-mask 24 --connlimit-daddr");
+            "-A INPUT -m connlimit --connlimit-upto 1 --connlimit-mask 24 --connlimit-daddr");
         yield return new("-A INPUT -m state ! --state ESTABLISHED,RELATED", "-A INPUT -m state ! --state ESTABLISHED,RELATED");
         foreach (var module in new[] { "mark", "connmark" })
             foreach (var invert in new[] { "", "! " })

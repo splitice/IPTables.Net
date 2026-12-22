@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
+using IPTables.Net.Iptables.DataTypes;
 
 namespace IPTables.Net.Iptables.Modules.Connlimit
 {
@@ -20,21 +21,61 @@ namespace IPTables.Net.Iptables.Modules.Connlimit
         private const string OptionSourceAddr = "--connlimit-saddr";
         private const string OptionDestinationAddr = "--connlimit-daddr";
 
-        public int Above { get; set; } = -1;
+        private long _above = -1;
+        private long _upto = -1;
+        private int _mask = -1;
+        private readonly int _defaultMask;
+
+        // -1 clears a threshold; the complete native unsigned range remains available.
+        public long Above
+        {
+            get => _above;
+            set
+            {
+                ValidateThreshold(value);
+                _above = value;
+                if (value >= 0) _upto = -1;
+            }
+        }
 
         public AddrMode LimitMatch { get; set; } = AddrMode.Source;
-        public int Mask { get; set; } = -1;
-        public int Upto { get; set; } = -1;
+        public int Mask
+        {
+            get => _mask;
+            set
+            {
+                if (value < -1 || value > _defaultMask) throw new ArgumentOutOfRangeException(nameof(value));
+                _mask = value;
+            }
+        }
+        public long Upto
+        {
+            get => _upto;
+            set
+            {
+                ValidateThreshold(value);
+                _upto = value;
+                if (value >= 0) _above = -1;
+            }
+        }
+
+        private int EffectiveMask => Mask == -1 ? _defaultMask : Mask;
+
+        private static void ValidateThreshold(long value)
+        {
+            if (value < -1 || value > uint.MaxValue) throw new ArgumentOutOfRangeException(nameof(value));
+        }
 
         public ConnlimitModule(int version) : base(version)
         {
+            _defaultMask = version == 6 ? 128 : 32;
         }
 
         public bool Equals(ConnlimitModule other)
         {
             if (ReferenceEquals(null, other)) return false;
             if (ReferenceEquals(this, other)) return true;
-            return Above == other.Above && LimitMatch == other.LimitMatch && Mask == other.Mask && Upto == other.Upto;
+            return Above == other.Above && LimitMatch == other.LimitMatch && EffectiveMask == other.EffectiveMask && Upto == other.Upto;
         }
 
         public bool NeedsLoading => true;
@@ -44,14 +85,16 @@ namespace IPTables.Net.Iptables.Modules.Connlimit
             switch (parser.GetCurrentArg())
             {
                 case OptionUpto:
-                    Upto = int.Parse(parser.GetNextArg());
+                    if (not) Above = FlexibleUInt32.Parse(parser.GetNextArg());
+                    else Upto = FlexibleUInt32.Parse(parser.GetNextArg());
                     return 1;
 
                 case OptionAbove:
-                    Above = int.Parse(parser.GetNextArg());
+                    if (not) Upto = FlexibleUInt32.Parse(parser.GetNextArg());
+                    else Above = FlexibleUInt32.Parse(parser.GetNextArg());
                     return 1;
                 case OptionMask:
-                    Mask = int.Parse(parser.GetNextArg());
+                    Mask = checked((int)FlexibleUInt32.Parse(parser.GetNextArg()));
                     return 1;
 
                 case OptionSourceAddr:
@@ -132,10 +175,10 @@ namespace IPTables.Net.Iptables.Modules.Connlimit
         {
             unchecked
             {
-                var hashCode = Above;
+                var hashCode = Above.GetHashCode();
                 hashCode = (hashCode * 397) ^ (int) LimitMatch;
-                hashCode = (hashCode * 397) ^ Mask;
-                hashCode = (hashCode * 397) ^ Upto;
+                hashCode = (hashCode * 397) ^ EffectiveMask;
+                hashCode = (hashCode * 397) ^ Upto.GetHashCode();
                 return hashCode;
             }
         }
