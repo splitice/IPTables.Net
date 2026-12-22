@@ -99,7 +99,7 @@ namespace IPTables.Net.Iptables
         /// <summary>
         /// Data stored for each IPTables module / extension (including "core")
         /// </summary>
-        private IPTables.Net.Supporting.OrderedDictionary<string, IIpTablesModule> _moduleData =
+        private readonly IPTables.Net.Supporting.OrderedDictionary<string, IIpTablesModule> _moduleData =
             new IPTables.Net.Supporting.OrderedDictionary<string, IIpTablesModule>();
 
         /// <summary>
@@ -140,19 +140,12 @@ namespace IPTables.Net.Iptables
         {
             _system = rule.System;
             Chain = rule.Chain;
-            _moduleData = rule.ModuleDataInternal;
+            foreach (var module in rule._moduleData)
+                _moduleData.Add(module.Key, (IIpTablesModule)module.Value.Clone());
             _counters = rule.Counters;
         }
 
         #endregion
-
-        private void Cow()
-        {
-            var moduleData = _moduleData;
-            _moduleData = new IPTables.Net.Supporting.OrderedDictionary<string, IIpTablesModule>(moduleData.Count);
-
-            foreach (var module in moduleData) _moduleData.Add(module.Key, module.Value.Clone() as IIpTablesModule);
-        }
 
         #region Properties
 
@@ -198,6 +191,7 @@ namespace IPTables.Net.Iptables
 
         #region Methods
 
+        /// <summary>Copies module state and counters while retaining the system and chain.</summary>
         public IpTablesRule ShallowClone()
         {
             return new IpTablesRule(this);
@@ -359,7 +353,6 @@ namespace IPTables.Net.Iptables
         {
             if (version == -1) version = IpVersion;
 
-            Cow();
             var arguments = ArgumentHelper.SplitArguments(rule);
             var count = arguments.Length;
 
@@ -455,7 +448,6 @@ namespace IPTables.Net.Iptables
         /// <returns></returns>
         public T GetModule<T>(string moduleName) where T : class, IIpTablesModule
         {
-            Cow();
             if (!_moduleData.ContainsKey(moduleName)) return null;
             return _moduleData[moduleName] as T;
         }
@@ -483,7 +475,6 @@ namespace IPTables.Net.Iptables
         /// <returns></returns>
         public T GetModuleOrLoad<T>(string moduleName, int index = -1) where T : class, IIpTablesModule
         {
-            Cow();
             IIpTablesModule module;
             if (!_moduleData.TryGetValue(moduleName, out module))
             {

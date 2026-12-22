@@ -51,10 +51,13 @@ namespace IPTables.Net.Iptables
         {
             if (_type == IpTablesCommandType.Add) return _rule.GetCommand();
             if (_type == IpTablesCommandType.Delete) return string.Format("-D {0} {1}", ChainName, _offset + 1);
-            if (_type == IpTablesCommandType.Replace)
-                return string.Format("-R {0} {1} {2}", ChainName, _offset + 1, _rule.GetCommand(true).Substring(3));
-            if (_type == IpTablesCommandType.Insert)
-                return string.Format("-I {0} {1} {2}", ChainName, _offset + 1, _rule.GetCommand(true).Substring(3));
+            if (_type == IpTablesCommandType.Replace || _type == IpTablesCommandType.Insert)
+            {
+                var action = _type == IpTablesCommandType.Replace ? "-R" : "-I";
+                var position = _offset < 0 ? "" : " " + (_offset + 1);
+                var table = Table == "filter" ? "" : " -t " + Table;
+                return $"{action} {ChainName}{position}{table} {_rule.GetCommand(false)}".TrimEnd();
+            }
 
             throw new Exception("Unknown command type");
         }

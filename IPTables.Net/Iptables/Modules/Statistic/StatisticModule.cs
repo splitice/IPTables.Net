@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 using IPTables.Net.Iptables.DataTypes;
 using IPTables.Net.Iptables.Helpers;
@@ -27,7 +28,13 @@ namespace IPTables.Net.Iptables.Modules.Statistic
         public ValueOrNot<float> Probability
         {
             get => new ValueOrNot<float>(Every.Value / 2147483648.0f, Every.Not);
-            set => Every = new ValueOrNot<uint>((uint) Math.Ceiling(value.Value * 2147483648), value.Not);
+            set
+            {
+                if (value.Null) { Every = default; return; }
+                if (!float.IsFinite(value.Value) || value.Value < 0 || value.Value > 1)
+                    throw new ArgumentOutOfRangeException(nameof(value), "Probability must be between zero and one");
+                Every = new ValueOrNot<uint>((uint)Math.Ceiling(value.Value * 2147483648.0), value.Not);
+            }
         }
 
         public StatisticModule(int version)
@@ -43,7 +50,7 @@ namespace IPTables.Net.Iptables.Modules.Statistic
                     Mode = ParseMode(parser.GetNextArg());
                     return 1;
                 case OptionProbabilityLong:
-                    Probability = new ValueOrNot<float>(float.Parse(parser.GetNextArg()), not);
+                    Probability = new ValueOrNot<float>(float.Parse(parser.GetNextArg(), NumberStyles.Float, CultureInfo.InvariantCulture), not);
                     return 1;
                 case OptionPacketLong:
                     Packet = uint.Parse(parser.GetNextArg());
@@ -96,7 +103,8 @@ namespace IPTables.Net.Iptables.Modules.Statistic
                     sb.Append(Every.ToOption(OptionEveryLong) + " " + OptionPacketLong + " " + Packet);
                     break;
                 case Modes.Random:
-                    sb.Append(Probability.ToOption(OptionProbabilityLong));
+                    sb.Append(Probability.ToOption(OptionProbabilityLong,
+                        Probability.Value.ToString("R", CultureInfo.InvariantCulture)));
                     break;
             }
 

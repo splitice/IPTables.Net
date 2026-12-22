@@ -29,6 +29,13 @@ namespace IPTables.Net.Iptables.Modules.Tcp
         {
         }
 
+        public override object Clone()
+        {
+            var clone = (TcpModule)MemberwiseClone();
+            if (!TcpFlags.Null) clone.TcpFlags = new ValueOrNot<TcpFlagMatch>(TcpFlags.Value.Clone(), TcpFlags.Not);
+            return clone;
+        }
+
         public bool Equals(TcpModule other)
         {
             if (ReferenceEquals(null, other)) return false;
@@ -59,7 +66,7 @@ namespace IPTables.Net.Iptables.Modules.Tcp
                     return 2;
 
                 case OptionSyn:
-                    TcpFlags = new ValueOrNot<TcpFlagMatch>(TcpFlagMatch.Syn, not);
+                    TcpFlags = new ValueOrNot<TcpFlagMatch>(TcpFlagMatch.Syn.Clone(), not);
                     return 0;
 
                 case OptionTcpOption:

@@ -75,7 +75,7 @@ namespace IPTables.Net.Iptables.Modules.Recent
                     Name = parser.GetNextArg();
                     return 1;
                 case OptionSetLong:
-                    Mode = new ValueOrNot<RecentMode>(RecentMode.Set);
+                    Mode = new ValueOrNot<RecentMode>(RecentMode.Set, not);
                     return 0;
                 case OptionRsourceLong:
                     Rsource = true;
@@ -84,13 +84,13 @@ namespace IPTables.Net.Iptables.Modules.Recent
                     Rdest = true;
                     return 0;
                 case OptionRcheckLong:
-                    Mode = new ValueOrNot<RecentMode>(RecentMode.Rcheck);
+                    Mode = new ValueOrNot<RecentMode>(RecentMode.Rcheck, not);
                     return 0;
                 case OptionUpdateLong:
-                    Mode = new ValueOrNot<RecentMode>(RecentMode.Update);
+                    Mode = new ValueOrNot<RecentMode>(RecentMode.Update, not);
                     return 0;
                 case OptionRemoveLong:
-                    Mode = new ValueOrNot<RecentMode>(RecentMode.Remove);
+                    Mode = new ValueOrNot<RecentMode>(RecentMode.Remove, not);
                     return 0;
                 case OptionSecondsLong:
                     Seconds = int.Parse(parser.GetNextArg());

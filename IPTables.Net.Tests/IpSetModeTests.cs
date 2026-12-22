@@ -17,7 +17,8 @@ public class IpSetModeTests
         desired.Sets.Single().SyncMode = IpSetSyncMode.SetOnly;
         desired.Sync();
         var restore = Assert.Single(os.Calls, call => call.Arguments == "restore").Text;
-        Assert.Contains($"add demo_S {key} timeout 480\n", restore.Replace("\r", ""));
+        var stagingName = restore.Split(' ')[1];
+        Assert.Contains($"add {stagingName} {key} timeout 480\n", restore.Replace("\r", ""));
         Assert.False(system.SetAdapter.InTransaction);
     }
 
@@ -53,8 +54,9 @@ public class IpSetModeTests
         if (replace)
         {
             var restore = Assert.Single(os.Calls, call => call.Arguments == "restore");
-            Assert.Equal($"create demo_S hash:ip family inet hashsize 1024 maxelem 65536 initval {desiredSeed}\n" +
-                "swap demo_S demo\ndestroy demo_S\nadd demo 192.0.2.1\n", restore.Text.Replace("\r", ""));
+            var stagingName = restore.Text.Split(' ')[1];
+            Assert.Equal($"create {stagingName} hash:ip family inet hashsize 1024 maxelem 65536 initval {desiredSeed}\n" +
+                $"add {stagingName} 192.0.2.1\nswap {stagingName} demo\ndestroy {stagingName}\n", restore.Text.Replace("\r", ""));
             saved = $"create demo hash:ip initval {desiredSeed}\nadd demo 192.0.2.1\n";
         }
         else
@@ -92,7 +94,7 @@ public class IpSetModeTests
         Assert.Equal(policy == 2, text.Contains("destroy old")); Assert.DoesNotContain("destroy foreign", text);
     }
     [Fact]
-    public void ReplacementPreservesSetOnlyEntriesAndRejectsCollisionsAndFamilyChanges()
+    public void ReplacementPreservesSetOnlyEntriesAndForeignSetsAndRejectsFamilyChanges()
     {
         var saved = "create demo hash:ip\nadd demo 192.0.2.1 timeout 10\n";
         var os = new ScriptedSystem { Respond = (_, a) => new(a == "save" ? saved : "") };
@@ -101,9 +103,13 @@ public class IpSetModeTests
         desired.Sets.Single().SyncMode = IpSetSyncMode.SetOnly;
         desired.Sync();
         var text = os.Calls.Last().Text;
-        Assert.True(text.IndexOf("add demo_S 192.0.2.1 timeout 10", StringComparison.Ordinal) < text.IndexOf("swap demo_S demo", StringComparison.Ordinal));
+        var stagingName = text.Split(' ')[1];
+        Assert.True(text.IndexOf($"add {stagingName} 192.0.2.1 timeout 10", StringComparison.Ordinal) < text.IndexOf($"swap {stagingName} demo", StringComparison.Ordinal));
         saved += "create demo_S hash:ip\n";
-        Assert.Throws<IpTablesNetException>(() => desired.Sync()); Assert.False(system.SetAdapter.InTransaction);
+        desired.Sync();
+        Assert.DoesNotContain("destroy demo_S", os.Calls.Last().Text);
+        Assert.NotEqual(stagingName, os.Calls.Last().Text.Split(' ')[1]);
+        Assert.False(system.SetAdapter.InTransaction);
         saved = "create demo hash:ip\n"; desired.Sets.Single().Family = "inet6";
         Assert.Throws<IpTablesNetException>(() => desired.Sync()); Assert.False(system.SetAdapter.InTransaction);
     }

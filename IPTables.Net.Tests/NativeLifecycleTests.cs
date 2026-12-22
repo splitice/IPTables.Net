@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.InteropServices;
 using IPTables.Net.Exceptions;
 using IPTables.Net.Iptables;
 using IPTables.Net.Iptables.Adapter;
@@ -8,6 +9,29 @@ namespace IPTables.Net.Tests;
 [Collection(SystemIptablesCollectionDefinition.Name)]
 public class NativeLifecycleTests
 {
+    [Theory]
+    [InlineData(4)]
+    [InlineData(6)]
+    public void CommandModprobeOptionsDoNotLeavePointersIntoFreedArguments(int version)
+    {
+        NativeFamilyTests.RequireFamily(version);
+        var library = NativeLibrary.Load("libipthelper.so");
+        try
+        {
+            var setting = NativeLibrary.GetExport(library, "xtables_modprobe_program");
+            var configured = Marshal.ReadIntPtr(setting);
+            var binary = IptablesSystemTestSupport.GetBinary(version);
+            using var table = new IptcInterface("filter", version);
+            Assert.Equal(1, table.ExecuteCommand($"{binary} -M /missing/command-modprobe -A INPUT -j ACCEPT"));
+            Assert.Equal(configured, Marshal.ReadIntPtr(setting));
+            Assert.Throws<IpTablesNetException>(() => table.ExecuteCommand(
+                $"{binary} -M /missing/command-modprobe --invalid-argument"));
+            Assert.Equal(configured, Marshal.ReadIntPtr(setting));
+            // Dispose discards the local table snapshot; no commit touches the host.
+        }
+        finally { NativeLibrary.Free(library); }
+    }
+
     [Fact]
     public void FailedConstructionAndRejectedFamilyDoNotLeakReferences()
     {

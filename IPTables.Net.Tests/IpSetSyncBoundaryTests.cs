@@ -183,8 +183,9 @@ public class IpSetSyncBoundaryTests
         desired.Sync();
 
         var restore = Assert.Single(os.Calls, c => c.Arguments == "restore");
-        Assert.Equal("create demo_S hash:ip family inet hashsize 1024 maxelem 65536 timeout 600 bucketsize 8 counters\n" +
-                     "swap demo_S demo\ndestroy demo_S\nadd demo 192.0.2.2 timeout 300\n", restore.Text.Replace("\r", ""));
+        var stagingName = restore.Text.Split(' ')[1];
+        Assert.Equal($"create {stagingName} hash:ip family inet hashsize 1024 maxelem 65536 timeout 600 bucketsize 8 counters\n" +
+                     $"add {stagingName} 192.0.2.2 timeout 300\nswap {stagingName} demo\ndestroy {stagingName}\n", restore.Text.Replace("\r", ""));
         saved = config + "\nadd demo 192.0.2.3 timeout 120 packets 2 bytes 128";
         os.Calls.Clear();
         desired.Sync();

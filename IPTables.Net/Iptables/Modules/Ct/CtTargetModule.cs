@@ -24,6 +24,14 @@ namespace IPTables.Net.Iptables.Modules.Ct
         {
         }
 
+        public override object Clone()
+        {
+            var clone = (CtTargetModule)MemberwiseClone();
+            clone.CtEvents = new List<string>(CtEvents);
+            clone.ExpEvents = new List<string>(ExpEvents);
+            return clone;
+        }
+
         public bool Equals(CtTargetModule other)
         {
             if (ReferenceEquals(null, other)) return false;

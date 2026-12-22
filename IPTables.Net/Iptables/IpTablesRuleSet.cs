@@ -116,12 +116,18 @@ namespace IPTables.Net.Iptables
         /// <param name="position"></param>
         public void AddRule(IpTablesRule rule, int position = -1)
         {
-            var ipchain = _chains.GetChainOrAdd(rule.Chain);
+            ArgumentNullException.ThrowIfNull(rule);
+            if (rule.Chain == null) throw new ArgumentException("Rule must have a chain", nameof(rule));
+            if (rule.IpVersion != IpVersion) throw new ArgumentException("Rule address family does not match the rule set", nameof(rule));
+            var ipchain = _chains.GetChainOrAdd(rule.Chain.Name, rule.Chain.Table, _system);
+            var stored = ReferenceEquals(rule.Chain, ipchain) && ReferenceEquals(rule.System, ipchain.System)
+                ? rule
+                : rule.CopyToChain(ipchain);
 
             if (position < 0)
-                ipchain.Rules.Add(rule);
+                ipchain.Rules.Add(stored);
             else
-                ipchain.Rules.Insert(position, rule);
+                ipchain.Rules.Insert(position, stored);
         }
 
 

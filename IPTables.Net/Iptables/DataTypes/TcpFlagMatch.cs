@@ -19,6 +19,8 @@ namespace IPTables.Net.Iptables.DataTypes
             MustHave.UnionWith(tcpMustHave);
         }
 
+        internal TcpFlagMatch Clone() => new TcpFlagMatch(Comparing, MustHave);
+
         public bool Equals(TcpFlagMatch other)
         {
             if (ReferenceEquals(null, other)) return false;
@@ -100,11 +102,8 @@ namespace IPTables.Net.Iptables.DataTypes
 
         public override int GetHashCode()
         {
-            unchecked
-            {
-                return ((Comparing != null ? Comparing.GetHashCode() : 0) * 397) ^
-                       (MustHave != null ? MustHave.GetHashCode() : 0);
-            }
+            return HashCode.Combine(Comparing.Aggregate(0, (hash, flag) => hash ^ flag.GetHashCode()),
+                MustHave.Aggregate(0, (hash, flag) => hash ^ flag.GetHashCode()));
         }
     }
 }

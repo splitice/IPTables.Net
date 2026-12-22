@@ -11,12 +11,20 @@ namespace IPTables.Net.Iptables.Modules.Polyfill
     [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicMethods | DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.NonPublicFields)]
     public class PolyfillModule : ModuleBase, IIpTablesModule, IEquatable<PolyfillModule>
     {
-        private readonly Dictionary<string, List<string>> _data = new Dictionary<string, List<string>>();
-        private readonly Dictionary<string, bool> _not = new Dictionary<string, bool>();
+        private Dictionary<string, List<string>> _data = new Dictionary<string, List<string>>();
+        private Dictionary<string, bool> _not = new Dictionary<string, bool>();
 
 
         public PolyfillModule(int version) : base(version)
         {
+        }
+
+        public override object Clone()
+        {
+            var clone = (PolyfillModule)MemberwiseClone();
+            clone._data = _data.ToDictionary(pair => pair.Key, pair => new List<string>(pair.Value));
+            clone._not = new Dictionary<string, bool>(_not);
+            return clone;
         }
 
         public bool Equals(PolyfillModule other)
@@ -87,7 +95,13 @@ namespace IPTables.Net.Iptables.Modules.Polyfill
 
         public override int GetHashCode()
         {
-            return _data != null ? _data.GetHashCode() : 0;
+            var hash = 0;
+            foreach (var pair in _data)
+            {
+                var values = pair.Value.Distinct().Aggregate(0, (valueHash, value) => valueHash ^ value.GetHashCode());
+                hash ^= HashCode.Combine(pair.Key, _not[pair.Key], values);
+            }
+            return hash;
         }
     }
 }

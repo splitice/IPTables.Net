@@ -24,6 +24,15 @@ namespace IPTables.Net.Iptables.Modules.Multiport
         {
         }
 
+        public override object Clone()
+        {
+            var clone = (MultiportModule)MemberwiseClone();
+            if (!Ports.Null) clone.Ports = new ValueOrNot<IEnumerable<PortOrRange>>(Ports.Value.ToList(), Ports.Not);
+            if (!SourcePorts.Null) clone.SourcePorts = new ValueOrNot<IEnumerable<PortOrRange>>(SourcePorts.Value.ToList(), SourcePorts.Not);
+            if (!DestinationPorts.Null) clone.DestinationPorts = new ValueOrNot<IEnumerable<PortOrRange>>(DestinationPorts.Value.ToList(), DestinationPorts.Not);
+            return clone;
+        }
+
         public bool Equals(MultiportModule other)
         {
             if (ReferenceEquals(null, other)) return false;
@@ -154,13 +163,15 @@ namespace IPTables.Net.Iptables.Modules.Multiport
 
         public override int GetHashCode()
         {
-            unchecked
-            {
-                var hashCode = Ports.GetHashCode();
-                hashCode = (hashCode * 397) ^ DestinationPorts.GetHashCode();
-                hashCode = (hashCode * 397) ^ SourcePorts.GetHashCode();
-                return hashCode;
-            }
+            return HashCode.Combine(HashPorts(Ports), HashPorts(DestinationPorts), HashPorts(SourcePorts));
+        }
+
+        private static int HashPorts(ValueOrNot<IEnumerable<PortOrRange>> ports)
+        {
+            var hash = 0;
+            if (!ports.Null)
+                foreach (var port in ports.Value.Distinct()) hash ^= port.GetHashCode();
+            return HashCode.Combine(ports.Null, ports.Not, hash);
         }
     }
 }

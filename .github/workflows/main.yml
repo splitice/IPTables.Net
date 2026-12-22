@@ -50,6 +50,7 @@ jobs:
       run: |
         ./scripts/tests/test-runner.sh
         python3 scripts/tests/test-native-results.py
+        ./scripts/tests/test-commandline.sh
 
     - name: Managed tests
       run: ./test.sh --fast

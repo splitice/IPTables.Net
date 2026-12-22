@@ -47,11 +47,7 @@
 #include <sys/stat.h> /* For mode constants */
 #include <pcap.h>
 
-#ifdef _WIN32
-#include <windows.h>
-#else
-#include <wordexp.h>
-#endif
+#include "commandline.h"
 #include <setjmp.h>
 
 #ifndef IPT_SO_GET_REVISION_MATCH
@@ -72,110 +68,6 @@ int stdout_save;
 int
 ipv6_prefix_length(const struct in6_addr *a);
 
-
-char **split_commandline(const char *cmdline, int *argc)
-{
-	int i;
-	char **argv = NULL;
-	assert(argc);
-
-	if (!cmdline)
-	{
-		return NULL;
-	}
-
-	// Posix.
-#ifndef _WIN32
-	{
-		wordexp_t p;
-
-		// Note! This expands shell variables.
-		if (wordexp(cmdline, &p, 0))
-		{
-			return NULL;
-		}
-
-		*argc = p.we_wordc;
-
-		if (!(argv = calloc(*argc, sizeof(char *))))
-		{
-			goto fail;
-		}
-
-		for (i = 0; i < p.we_wordc; i++)
-		{
-			if (!(argv[i] = strdup(p.we_wordv[i])))
-			{
-				goto fail;
-			}
-		}
-
-		wordfree(&p);
-
-		return argv;
-	fail:
-		wordfree(&p);
-	}
-#else // WIN32
-	{
-		wchar_t **wargs = NULL;
-		size_t needed = 0;
-		wchar_t *cmdlinew = NULL;
-		size_t len = strlen(cmdline) + 1;
-
-		if (!(cmdlinew = calloc(len, sizeof(wchar_t))))
-			goto fail;
-
-		if (!MultiByteToWideChar(CP_ACP, 0, cmdline, -1, cmdlinew, len))
-			goto fail;
-
-		if (!(wargs = CommandLineToArgvW(cmdlinew, argc)))
-			goto fail;
-
-		if (!(argv = calloc(*argc, sizeof(char *))))
-			goto fail;
-
-		// Convert from wchar_t * to ANSI char *
-		for (i = 0; i < *argc; i++)
-		{
-			// Get the size needed for the target buffer.
-			// CP_ACP = Ansi Codepage.
-			needed = WideCharToMultiByte(CP_ACP, 0, wargs[i], -1,
-				NULL, 0, NULL, NULL);
-
-			if (!(argv[i] = malloc(needed)))
-				goto fail;
-
-			// Do the conversion.
-			needed = WideCharToMultiByte(CP_ACP, 0, wargs[i], -1,
-				argv[i], needed, NULL, NULL);
-		}
-
-		if (wargs) LocalFree(wargs);
-		if (cmdlinew) free(cmdlinew);
-		return argv;
-
-	fail:
-		if (wargs) LocalFree(wargs);
-		if (cmdlinew) free(cmdlinew);
-	}
-#endif // WIN32
-
-	if (argv)
-	{
-		for (i = 0; i < *argc; i++)
-		{
-			if (argv[i])
-			{
-				free(argv[i]);
-			}
-		}
-
-		free(argv);
-	}
-
-	return NULL;
-}
 
 //#include "xshared.h"
 
@@ -895,6 +787,7 @@ EXPORT int execute_command4(const char* rule, void *h){
 	int newargc;
 	int ret;
 	char* table = "filter";
+	const char *previous_modprobe = xtables_modprobe_program;
 	char** newargv = split_commandline(rule, &newargc);
 	if (newargv == NULL){
 		return 4;
@@ -907,6 +800,8 @@ EXPORT int execute_command4(const char* rule, void *h){
 	}
 	memset(&buf, 0, sizeof(buf));
 	
+	/* -M belongs to this invocation, not the freed argument storage. */
+	xtables_modprobe_program = previous_modprobe;
 	free(newargv);
 	capture_cleanup();
 	return ret;
@@ -916,6 +811,7 @@ EXPORT int execute_command6(const char* rule, void *h){
 	int newargc;
 	int ret;
 	char* table = "filter";
+	const char *previous_modprobe = xtables_modprobe_program;
 	char** newargv = split_commandline(rule, &newargc);
 	if (newargv == NULL){
 		return 4;
@@ -928,6 +824,7 @@ EXPORT int execute_command6(const char* rule, void *h){
 	}
 	memset(&buf, 0, sizeof(buf));
 	
+	xtables_modprobe_program = previous_modprobe;
 	free(newargv);
 	capture_cleanup();
 	return ret;
