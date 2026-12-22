@@ -40,7 +40,7 @@ public class ConnlimitFidelityTests
     [Theory]
     [InlineData("--connlimit-above -1")]
     [InlineData("--connlimit-upto 4294967296")]
-    [InlineData("--connlimit-mask 33")]
+    [InlineData("--connlimit-mask 4294967296")]
     [InlineData("--connlimit-mask -1")]
     public void RejectsInvalidNativeValues(string option) => RuleParseAssert.Rejects("-A INPUT -m connlimit " + option);
 }

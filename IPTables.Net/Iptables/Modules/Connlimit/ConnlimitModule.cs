@@ -1,6 +1,8 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Net;
+using System.Net.Sockets;
 using System.Text;
 using IPTables.Net.Iptables.DataTypes;
 
@@ -24,6 +26,7 @@ namespace IPTables.Net.Iptables.Modules.Connlimit
         private long _above = -1;
         private long _upto = -1;
         private int _mask = -1;
+        private IPAddress _addressMask;
         private readonly int _defaultMask;
 
         // -1 clears a threshold; the complete native unsigned range remains available.
@@ -46,6 +49,21 @@ namespace IPTables.Net.Iptables.Modules.Connlimit
             {
                 if (value < -1 || value > _defaultMask) throw new ArgumentOutOfRangeException(nameof(value));
                 _mask = value;
+                _addressMask = null;
+            }
+        }
+
+        /// <summary>An optional address-form mask, including noncontiguous masks. Setting Mask clears this value.</summary>
+        public IPAddress AddressMask
+        {
+            get => _addressMask == null ? null : new IPAddress(_addressMask.GetAddressBytes());
+            set
+            {
+                var family = _defaultMask == 32 ? AddressFamily.InterNetwork : AddressFamily.InterNetworkV6;
+                if (value != null && value.AddressFamily != family)
+                    throw new ArgumentException("The mask must match the module's address family", nameof(value));
+                _addressMask = value == null ? null : new IPAddress(value.GetAddressBytes());
+                _mask = -1;
             }
         }
         public long Upto
@@ -59,7 +77,18 @@ namespace IPTables.Net.Iptables.Modules.Connlimit
             }
         }
 
-        private int EffectiveMask => Mask == -1 ? _defaultMask : Mask;
+        private IPAddress EffectiveMask
+        {
+            get
+            {
+                if (_addressMask != null) return _addressMask;
+                var bytes = new byte[_defaultMask / 8];
+                var prefix = Mask == -1 ? _defaultMask : Mask;
+                for (var i = 0; i < bytes.Length; i++)
+                    bytes[i] = (byte)(255 << (8 - Math.Clamp(prefix - i * 8, 0, 8)));
+                return new IPAddress(bytes);
+            }
+        }
 
         private static void ValidateThreshold(long value)
         {
@@ -75,7 +104,7 @@ namespace IPTables.Net.Iptables.Modules.Connlimit
         {
             if (ReferenceEquals(null, other)) return false;
             if (ReferenceEquals(this, other)) return true;
-            return Above == other.Above && LimitMatch == other.LimitMatch && EffectiveMask == other.EffectiveMask && Upto == other.Upto;
+            return Above == other.Above && LimitMatch == other.LimitMatch && EffectiveMask.Equals(other.EffectiveMask) && Upto == other.Upto;
         }
 
         public bool NeedsLoading => true;
@@ -94,7 +123,14 @@ namespace IPTables.Net.Iptables.Modules.Connlimit
                     else Above = FlexibleUInt32.Parse(parser.GetNextArg());
                     return 1;
                 case OptionMask:
-                    Mask = checked((int)FlexibleUInt32.Parse(parser.GetNextArg()));
+                    var mask = parser.GetNextArg();
+                    if (mask.Contains('.') || mask.Contains(':')) AddressMask = IPAddress.Parse(mask);
+                    else
+                    {
+                        var prefix = FlexibleUInt32.Parse(mask);
+                        if (prefix <= _defaultMask) Mask = (int)prefix;
+                        else AddressMask = IPAddress.Parse(mask);
+                    }
                     return 1;
 
                 case OptionSourceAddr:
@@ -127,12 +163,13 @@ namespace IPTables.Net.Iptables.Modules.Connlimit
                 sb.Append(Above);
             }
 
-            if (Mask != -1)
+            if (Mask != -1 || _addressMask != null)
             {
                 if (sb.Length != 0)
                     sb.Append(" ");
                 sb.Append("--connlimit-mask ");
-                sb.Append(Mask);
+                if (_addressMask != null) sb.Append(_addressMask);
+                else sb.Append(Mask);
             }
 
             if (LimitMatch != AddrMode.Source)
@@ -177,7 +214,7 @@ namespace IPTables.Net.Iptables.Modules.Connlimit
             {
                 var hashCode = Above.GetHashCode();
                 hashCode = (hashCode * 397) ^ (int) LimitMatch;
-                hashCode = (hashCode * 397) ^ EffectiveMask;
+                hashCode = (hashCode * 397) ^ EffectiveMask.GetHashCode();
                 hashCode = (hashCode * 397) ^ Upto.GetHashCode();
                 return hashCode;
             }
