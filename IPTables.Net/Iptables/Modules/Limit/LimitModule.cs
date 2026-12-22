@@ -75,7 +75,7 @@ namespace IPTables.Net.Iptables.Modules.Limit
         {
             var factor = LimitScaleFactor(unit);
             if (a == 0 || factor == 0) throw new ArgumentOutOfRangeException(nameof(a), "Rate and unit must be positive");
-            a = (uint)(LimitScale / ((ulong)a * factor));
+            a = (uint)((ulong)LimitScale * factor / a);
             const uint MaxCpj = 0xFFFFFFFF / (Hz * 60 * 60 * 24);
             var cpj = POW2_BELOW32(MaxCpj);
 

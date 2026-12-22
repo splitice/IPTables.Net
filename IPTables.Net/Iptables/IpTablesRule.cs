@@ -524,7 +524,11 @@ namespace IPTables.Net.Iptables
 
         public bool Compare(IpTablesRule y)
         {
-            if (!Chain.Equals(y.Chain)) return false;
+            if (y == null || !Chain.Equals(y.Chain)) return false;
+            // xt match evaluation order can change stateful behavior even when module values agree.
+            var matches = _moduleData.Where(module => module.Value.NeedsLoading && module.Key != "comment").Select(module => module.Key);
+            var otherMatches = y._moduleData.Where(module => module.Value.NeedsLoading && module.Key != "comment").Select(module => module.Key);
+            if (!matches.SequenceEqual(otherMatches)) return false;
 
             var diff = _moduleData.DictionaryDiffering(y.ModuleDataInternal);
             return diff == default;

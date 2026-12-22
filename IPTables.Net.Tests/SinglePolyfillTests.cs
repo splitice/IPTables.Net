@@ -18,13 +18,13 @@ public class SinglePolyfillTests
     [Theory]
     [InlineData("1111")]
     [InlineData("'this has spaces & a symbol'")]
-    public void ExtensionOrderDoesNotChangeEquality(string argument)
+    public void OpaqueExtensionOrderIsPreservedInEquality(string argument)
     {
         var first = "-A INPUT -m unknown --unknown --unknown-2 " + argument + " -m unknown2 --unknown2 -p tcp -d 1.1.1.1 -m tcp --dport 80";
         var second = "-A INPUT -m unknown2 --unknown2 -m unknown --unknown --unknown-2 " + argument + " -p tcp -d 1.1.1.1 -m tcp --dport 80";
         var left = IpTablesRule.Parse(first, null, new IpTablesChainSet(4));
         var right = IpTablesRule.Parse(second, null, new IpTablesChainSet(4));
-        Assert.True(left.Compare(right));
-        Assert.True(right.Compare(left));
+        Assert.False(left.Compare(right));
+        Assert.False(right.Compare(left));
     }
 }

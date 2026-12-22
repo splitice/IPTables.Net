@@ -5,6 +5,7 @@ using System.Linq;
 using IPTables.Net.Exceptions;
 using IPTables.Net.Iptables.DataTypes;
 using IPTables.Net.Iptables.Helpers;
+using IPTables.Net.Iptables.Modules;
 using IPTables.Net.Iptables.Modules.Comment;
 using IPTables.Net.Iptables.Modules.Core;
 using IPTables.Net.Iptables.Modules.Multiport;
@@ -170,15 +171,17 @@ namespace IPTables.Net.Iptables.RuleGenerator
                 if (core.Target != original.Target && core.Target != null) rule.RemoveModule(core.Target);
                 core.Target = original.Target;
                 core.TargetMode = original.TargetMode;
+                if (common.ModuleDataInternal.TryGetValue(original.Target, out var targetModule))
+                    rule.ModuleDataInternal[original.Target] = (IIpTablesModule)targetModule.Clone();
             }
             return rule;
         }
 
-        private IpTablesRule OutputRulesForGroup(IpTablesRuleSet ruleSet, IpTablesSystem system,
-            IpTablesRule common, List<PortOrRange> ports, string chainName)
+        private bool OutputRulesForGroup(IpTablesRuleSet ruleSet, IpTablesSystem system,
+            IpTablesRule common, List<PortOrRange> ports, string chainName, TKey key, bool forceInline)
         {
             var ruleCount = PortRangeHelpers.CountRequiredMultiports(ports);
-            var inline = ruleCount == 1 && ports.Count == 1;
+            var inline = forceInline || ruleCount == 1 && ports.Count == 1;
             var batches = new List<List<PortOrRange>>();
             var batch = new List<PortOrRange>();
             var slots = 0;
@@ -195,16 +198,15 @@ namespace IPTables.Net.Iptables.RuleGenerator
                 slots += cost;
             }
             batches.Add(batch);
-            IpTablesRule single = null;
             for (var i = 0; i < batches.Count; i++)
             {
                 var rule = Template(common, system, ruleSet, inline ? _chain : chainName);
                 rule.GetModuleOrLoad<CommentModule>("comment").CommentText = _commentPrefix + "|" + chainName + "|" + (i + 1);
                 _setPort(rule, batches[i]);
                 ruleSet.AddRule(rule);
-                single = rule;
+                if (inline) _setJump?.Invoke(rule, key);
             }
-            return inline ? single : null;
+            return inline;
         }
 
         public void AddRule(IpTablesRule rule, TKey key)
@@ -225,11 +227,13 @@ namespace IPTables.Net.Iptables.RuleGenerator
         public void Output(IpTablesSystem system, IpTablesRuleSet ruleSet)
         {
             // Validate all inputs before adding chains/rules or calling stateful output callbacks.
+            CoreModule baseCore = null;
             if (_baseRule != null)
             {
                 var template = IpTablesRule.Parse(_baseRule, system, new IpTablesChainSet(ruleSet.IpVersion), ruleSet.IpVersion);
                 if (HasStatefulMatches(template))
                     throw new IpTablesNetException("An aggregation base template must use stateless matches");
+                baseCore = template.GetModuleOrLoad<CoreModule>("core");
             }
             var plannedNames = new HashSet<string>();
             var plans = new List<(TKey Key, string Chain, IpTablesRule Common, List<PortOrRange> Ports)>();
@@ -237,7 +241,10 @@ namespace IPTables.Net.Iptables.RuleGenerator
             {
                 if (group.Value.Count == 0) continue;
                 var chainName = ShortHash.HexHash(_chain + "_" + group.Key + "|" + _table);
-                if (!plannedNames.Add(chainName) || ruleSet.Chains.HasChain(chainName, _table))
+                var marker = _commentPrefix + "|" + chainName + "|";
+                if (!plannedNames.Add(chainName) || ruleSet.Chains.HasChain(chainName, _table) ||
+                    ruleSet.Rules.Any(rule => rule.Chain.Table == _table &&
+                        rule.GetModule<CommentModule>("comment")?.CommentText?.StartsWith(marker, StringComparison.Ordinal) == true))
                     throw new IpTablesNetException("Duplicate feature split: " + chainName);
                 var plan = ValidateGroup(group.Value, ruleSet.IpVersion);
                 plans.Add((group.Key, chainName, plan.Common, plan.Ports));
@@ -245,9 +252,11 @@ namespace IPTables.Net.Iptables.RuleGenerator
             foreach (var plan in plans)
             {
                 var chain = ruleSet.Chains.GetChainOrAdd(plan.Chain, _table, system);
-                var single = OutputRulesForGroup(ruleSet, system, plan.Common, plan.Ports, plan.Chain);
-                if (single != null) _setJump?.Invoke(single, plan.Key);
-                else
+                var effectiveCore = plan.Common.GetModule<CoreModule>("core");
+                if (string.IsNullOrEmpty(effectiveCore.Target) && baseCore != null) effectiveCore = baseCore;
+                // A new dispatch frame changes the meaning of goto and RETURN.
+                var forceInline = effectiveCore.TargetMode == TargetMode.Goto || effectiveCore.Target == "RETURN";
+                if (!OutputRulesForGroup(ruleSet, system, plan.Common, plan.Ports, plan.Chain, plan.Key, forceInline))
                 {
                     var jump = Template(plan.Common, system, ruleSet, _chain);
                     // A dispatch must not evaluate stateful/probabilistic matches a second time.

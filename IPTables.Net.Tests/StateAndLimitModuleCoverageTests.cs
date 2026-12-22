@@ -172,12 +172,12 @@ public class StateAndLimitModuleCoverageTests
     [Theory]
     [InlineData(4, 32)]
     [InlineData(6, 128)]
-    public void HashLimitNameTruncationAndFamilyDefaultsAreExplicit(int version, int mask)
+    public void HashLimitNameAndFamilyDefaultsArePreserved(int version, int mask)
     {
         var input = "-A INPUT -m hashlimit --hashlimit-name abcdefghijklmnop --hashlimit 7 --hashlimit-mode srcip";
-        var expected = $"-A INPUT -m hashlimit --hashlimit-name abcdefghijklmno --hashlimit-upto 7/hour --hashlimit-burst 5 --hashlimit-mode srcip --hashlimit-srcmask {mask} --hashlimit-dstmask {mask} --hashlimit-htable-size 65000 --hashlimit-htable-max 200000 --hashlimit-htable-expire 10000 --hashlimit-htable-gcinterval 1000";
+        var expected = $"-A INPUT -m hashlimit --hashlimit-name abcdefghijklmnop --hashlimit-upto 7/hour --hashlimit-burst 5 --hashlimit-mode srcip --hashlimit-srcmask {mask} --hashlimit-dstmask {mask} --hashlimit-htable-size 65000 --hashlimit-htable-max 200000 --hashlimit-htable-expire 10000 --hashlimit-htable-gcinterval 1000";
         var module = RuleParseAssert.RoundTrips(input, expected, version).GetModule<HashLimitModule>("hashlimit");
-        Assert.Equal("abcdefghijklmno", module.Name);
+        Assert.Equal("abcdefghijklmnop", module.Name);
         Assert.Equal(mask, module.SrcMask);
         Assert.Equal(mask, module.DstMask);
     }

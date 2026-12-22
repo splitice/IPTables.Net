@@ -121,10 +121,12 @@ namespace IPTables.Net.Iptables.Modules.HashLimit
         {
             var factor = LimitScaleFactor(unit);
             if (a == 0 || factor == 0) throw new ArgumentOutOfRangeException(nameof(a), "Rate and unit must be positive");
-            a = a > LimitScale / factor ? 0 : LimitScale / (a * factor);
+            var interval = LimitScale * factor / a;
             const uint MaxCpj = 0xFFFFFFFF / Hz;
-            var credits = a * Hz * POW2_BELOW32(MaxCpj) / LimitScale;
-            return credits;
+            var creditsPerSecond = (ulong)Hz * POW2_BELOW32(MaxCpj);
+            // Divide into whole and fractional seconds to avoid overflowing the product.
+            return interval / LimitScale * creditsPerSecond +
+                   interval % LimitScale * creditsPerSecond / LimitScale;
         }
 
         public static bool CompareRate(HashLimitMode mode, ulong a, ulong b, LimitUnit unit)
@@ -181,7 +183,6 @@ namespace IPTables.Net.Iptables.Modules.HashLimit
 
                 case OptionHashLimitName:
                     Name = parser.GetNextArg();
-                    if (Name.Length > 15) Name = Name.Substring(0, 15);
                     return 1;
 
                 case OptionHashLimit:

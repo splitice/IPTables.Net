@@ -135,7 +135,7 @@ namespace IPTables.Net.IpSet
             _createOptions = createOptions == null ? new List<string>() : createOptions.ToList();
             _entries = entries == null
                 ? new HashSet<IpSetEntry>(IpSetEntryKeyComparer.Instance)
-                : entries.ToHashSet(IpSetEntryKeyComparer.Instance);
+                : entries.Select(entry => entry.CopyToSet(this)).ToHashSet(IpSetEntryKeyComparer.Instance);
         }
 
         public IpSetSet(IpSetType type, string name, int timeout, string family, IpTablesSystem system,
@@ -151,7 +151,7 @@ namespace IPTables.Net.IpSet
             _createOptions = createOptions == null ? new List<string>() : createOptions.ToList();
             _entries = entries == null
                 ? new HashSet<IpSetEntry>(IpSetEntryKeyComparer.Instance)
-                : entries.ToHashSet(IpSetEntryKeyComparer.Instance);
+                : entries.Select(entry => entry.CopyToSet(this)).ToHashSet(IpSetEntryKeyComparer.Instance);
             _bitmapRange = bitmapRange;
         }
 
