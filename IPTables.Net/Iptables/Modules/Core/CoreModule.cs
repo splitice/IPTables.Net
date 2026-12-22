@@ -150,8 +150,6 @@ namespace IPTables.Net.Iptables.Modules.Core
 
             if (!Protocol.Null)
             {
-                if (sb.Length != 0)
-                    sb.Append(" ");
                 sb.Append(Protocol.ToOption(OptionProtocolShort));
             }
 

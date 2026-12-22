@@ -58,8 +58,6 @@ namespace IPTables.Net.Iptables.Modules.Snat
 
             if (!Equals(ToSource.LowerAddress, IPAddress.Any))
             {
-                if (sb.Length != 0)
-                    sb.Append(" ");
                 sb.Append(OptionToSource + " ");
                 sb.Append(ToSource);
             }

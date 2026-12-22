@@ -44,8 +44,6 @@ namespace IPTables.Net.Iptables.Modules.Mark
 
             if (!Mark.Null)
             {
-                if (sb.Length != 0)
-                    sb.Append(" ");
                 sb.Append(Mark.ToOption(OptionMarkLong));
             }
 

@@ -122,9 +122,6 @@ namespace IPTables.Net.Iptables.Modules.Recent
 
             if (!Mode.Null)
             {
-                if (sb.Length != 0)
-                    sb.Append(" ");
-
                 switch (Mode.Value)
                 {
                     case RecentMode.Set:

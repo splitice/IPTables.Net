@@ -83,8 +83,6 @@ namespace IPTables.Net.Iptables.Modules.Sdnat
 
             if (!Equals(ToSource.LowerAddress, IPAddress.Any))
             {
-                if (sb.Length != 0)
-                    sb.Append(" ");
                 sb.Append(OptionToSource + " ");
                 sb.Append(ToSource);
             }

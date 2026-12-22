@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using IPTables.Net.Iptables;
 
 namespace IPTables.Net.Tests
@@ -6,41 +6,15 @@ namespace IPTables.Net.Tests
     public class SingleLimitRuleParseTests
     {
 
-        [Fact]
-        public void TestRateCompare()
+        [Theory]
+        [InlineData(500, 3000, false)]
+        [InlineData(3333, 3000, true)]
+        [InlineData(1500, 1666, true)]
+        public void RateComparisonUsesKernelResolution(int first, int second, bool equivalent)
         {
-            String rule = "-A ABC -m limit --limit 500/s";
-            String rule2 = "-A ABC -m limit --limit 3000/s";
-            IpTablesChainSet chains = new IpTablesChainSet(4);
-
-            var r1 = IpTablesRule.Parse(rule, null, chains, 4);
-            var r2 = IpTablesRule.Parse(rule2, null, chains, 4);
-
-            Assert.False(r1.Compare(r2));
-        }
-        [Fact]
-        public void TestRateCompare2()
-        {
-            String rule = "-A ABC -m limit --limit 3333/s";
-            String rule2 = "-A ABC -m limit --limit 3000/s";
-            IpTablesChainSet chains = new IpTablesChainSet(4);
-
-            var r1 = IpTablesRule.Parse(rule, null, chains, 4);
-            var r2 = IpTablesRule.Parse(rule2, null, chains, 4);
-
-            Assert.True(r1.Compare(r2));
-        }
-        [Fact]
-        public void TestRateCompare3()
-        {
-            String rule = "-A ABC -m limit --limit 1500/s";
-            String rule2 = "-A ABC -m limit --limit 1666/s";
-            IpTablesChainSet chains = new IpTablesChainSet(4);
-
-            var r1 = IpTablesRule.Parse(rule, null, chains, 4);
-            var r2 = IpTablesRule.Parse(rule2, null, chains, 4);
-
-            Assert.True(r1.Compare(r2));
+            var left = IpTablesRule.Parse($"-A ABC -m limit --limit {first}/s", null, new IpTablesChainSet(4));
+            var right = IpTablesRule.Parse($"-A ABC -m limit --limit {second}/s", null, new IpTablesChainSet(4));
+            Assert.Equal(equivalent, left.Compare(right));
         }
 
         [Theory]

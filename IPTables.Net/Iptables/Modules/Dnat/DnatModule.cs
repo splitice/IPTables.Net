@@ -58,8 +58,6 @@ namespace IPTables.Net.Iptables.Modules.Dnat
 
             if (!Equals(ToDestination.LowerAddress, IPAddress.Any))
             {
-                if (sb.Length != 0)
-                    sb.Append(" ");
                 sb.Append(OptionToDestination + " ");
                 sb.Append(ToDestination);
             }

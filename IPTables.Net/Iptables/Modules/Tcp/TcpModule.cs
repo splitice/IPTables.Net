@@ -76,8 +76,6 @@ namespace IPTables.Net.Iptables.Modules.Tcp
 
             if (!SourcePort.Null)
             {
-                if (sb.Length != 0)
-                    sb.Append(" ");
                 sb.Append(SourcePort.ToOption(OptionSourcePortShort));
             }
 

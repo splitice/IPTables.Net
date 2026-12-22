@@ -72,8 +72,6 @@ namespace IPTables.Net.Iptables.Modules.Connlimit
 
             if (Upto != -1)
             {
-                if (sb.Length != 0)
-                    sb.Append(" ");
                 sb.Append("--connlimit-upto ");
                 sb.Append(Upto);
             }

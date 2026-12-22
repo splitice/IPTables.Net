@@ -54,8 +54,6 @@ namespace IPTables.Net.Iptables.Modules.Udp
 
             if (!SourcePort.Null)
             {
-                if (sb.Length != 0)
-                    sb.Append(" ");
                 sb.Append(SourcePort.ToOption(OptionSourcePortShort));
             }
 

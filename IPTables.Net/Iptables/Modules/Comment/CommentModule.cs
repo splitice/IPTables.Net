@@ -44,7 +44,7 @@ namespace IPTables.Net.Iptables.Modules.Comment
             if (CommentText != null)
             {
                 sb.Append("--comment ");
-                sb.Append(ShellHelper.EscapeArguments(CommentText));
+                sb.Append(CommentText.Length == 0 ? "''" : ShellHelper.EscapeArguments(CommentText));
             }
 
             return sb.ToString();

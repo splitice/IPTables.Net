@@ -90,8 +90,6 @@ namespace IPTables.Net.Iptables.Modules.Multiport
 
             if (!Ports.Null && Ports.Value.Count() != 0)
             {
-                if (sb.Length != 0)
-                    sb.Append(" ");
                 if (Ports.Not)
                     sb.Append("! ");
                 sb.Append(OptionPorts + " ");

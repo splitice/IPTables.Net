@@ -43,8 +43,6 @@ namespace IPTables.Net.Iptables.Modules.Core
 
             if (!string.IsNullOrEmpty(RejectWith))
             {
-                if (sb.Length != 0)
-                    sb.Append(" ");
                 sb.Append(OptionRejectWith + " ");
                 sb.Append(RejectWith);
             }
