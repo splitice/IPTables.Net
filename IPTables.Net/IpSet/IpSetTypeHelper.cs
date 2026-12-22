@@ -25,8 +25,9 @@ namespace IPTables.Net.IpSet
 
             var types = new List<string>();
             if ((type & IpSetType.Ip) == IpSetType.Ip) types.Add("ip");
-            if ((type & IpSetType.Net) == IpSetType.Net) types.Add("net");
+            if ((type & IpSetType.Net) != 0 && (type & IpSetType.Ip) == 0) types.Add("net");
             if ((type & IpSetType.Port) == IpSetType.Port) types.Add("port");
+            if ((type & (IpSetType.Ip | IpSetType.Net)) == (IpSetType.Ip | IpSetType.Net)) types.Add("net");
             if ((type & IpSetType.Ip2) == IpSetType.Ip2) types.Add("ip");
             if ((type & IpSetType.Flag) == IpSetType.Flag) types.Add("flag");
 

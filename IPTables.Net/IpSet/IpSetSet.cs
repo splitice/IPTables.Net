@@ -18,7 +18,7 @@ namespace IPTables.Net.IpSet
 
         private string _name;
         private IpSetType _type;
-        private int _timeout;
+        private int? _timeout;
         private string _family = "inet";
         private int _hashSize = 1024;
         private PortOrRange _bitmapRange = new PortOrRange(1, 65535, '-');
@@ -54,9 +54,11 @@ namespace IPTables.Net.IpSet
 
         public int Timeout
         {
-            get => _timeout;
-            set => _timeout = value;
+            get => _timeout ?? 0;
+            set => _timeout = value >= 0 ? value : throw new ArgumentOutOfRangeException(nameof(value));
         }
+
+        public bool HasTimeout => _timeout.HasValue;
 
         public uint MaxElem
         {
@@ -80,7 +82,8 @@ namespace IPTables.Net.IpSet
 
         public string Family
         {
-            get => _family;
+            // Bitmap port sets have no address-family parameter in ipset's protocol.
+            get => (Type & (IpSetType.Bitmap | IpSetType.Port)) == (IpSetType.Bitmap | IpSetType.Port) ? "inet" : _family;
             set => _family = value;
         }
 
@@ -125,7 +128,7 @@ namespace IPTables.Net.IpSet
         {
             _type = type;
             _name = name;
-            _timeout = timeout;
+            _timeout = timeout == 0 ? null : timeout >= 0 ? timeout : throw new ArgumentOutOfRangeException(nameof(timeout));
             _family = family;
             _system = system;
             _syncMode = syncMode;
@@ -141,7 +144,7 @@ namespace IPTables.Net.IpSet
         {
             _type = type;
             _name = name;
-            _timeout = timeout;
+            _timeout = timeout == 0 ? null : timeout >= 0 ? timeout : throw new ArgumentOutOfRangeException(nameof(timeout));
             _family = family;
             _system = system;
             _syncMode = syncMode;
@@ -163,6 +166,12 @@ namespace IPTables.Net.IpSet
 
         #region Methods
 
+        internal IpSetSet CopyConfiguration(string name) => new IpSetSet(Type, name, Timeout, Family, System,
+            SyncMode, BitmapRange, CreateOptions)
+        {
+            _timeout = _timeout, HashSize = HashSize, MaxElem = MaxElem, BucketSize = BucketSize, InitVal = InitVal
+        };
+
         public string GetCommand()
         {
             var type = IpSetTypeHelper.TypeToString(_type);
@@ -175,7 +184,7 @@ namespace IPTables.Net.IpSet
             if ((_type & (IpSetType.Hash | IpSetType.CtHash)) != 0)
                 command += string.Format(" hashsize {0} maxelem {1}", _hashSize, _maxElem);
 
-            if (_timeout > 0) command += " timeout " + _timeout;
+            if (_timeout.HasValue) command += " timeout " + _timeout;
 
             if (_bucketSize > 0 && _bucketSize != 12) command += " bucketsize " + _bucketSize;
 
@@ -223,7 +232,7 @@ namespace IPTables.Net.IpSet
         /// </summary>
         public bool SetEquals(IpSetSet set, bool size = true)
         {
-            if (!(set.Family == Family && set.MaxElem == MaxElem && set.Name == Name && set.Timeout == Timeout && _bucketSize == set._bucketSize &&
+            if (!(set.Family == Family && set.MaxElem == MaxElem && set.Name == Name && set._timeout == _timeout && _bucketSize == set._bucketSize &&
                   set.Type == Type && set.BitmapRange.Equals(BitmapRange) && set.CreateOptions.OrderBy(a => a)
                       .SequenceEqual(CreateOptions.OrderBy(a => a))))
                 return false;
@@ -238,23 +247,37 @@ namespace IPTables.Net.IpSet
 
         protected void SyncEntriesIp(IEnumerable<IpSetEntry> cidrs)
         {
-            var targetEntries = cidrs.ToDictionary((a) => a, a => a.Cidr.Addresses, IpSetEntryKeyComparer.Instance);
+            var targetEntries = new Dictionary<IpSetEntry, BigInteger>(IpSetEntryKeyComparer.Instance);
+            foreach (var entry in cidrs.OrderBy(entry => entry.Cidr.Prefix))
+            {
+                var canonical = entry.CopyToSet(entry.Set);
+                canonical.Cidr = IpCidr.NewRebase(entry.Cidr.Address, entry.Cidr.Prefix);
+                if (!targetEntries.FindCidr(canonical, out _, out _))
+                    targetEntries.Add(canonical, canonical.Cidr.Addresses);
+            }
             var entriesClone = Entries.ToHashSet(IpSetEntryKeyComparer.Instance);
 
-            // Go through the system set updating targetEntries if we find something, removing from system if we don't
-            foreach (var s in Entries)
+            void DeleteRange(IpSetEntry entry)
             {
+                if (!entriesClone.Remove(entry)) return;
+                _system.SetAdapter.DeleteEntry(entry);
+                // Deleting an aggregate also removes its represented host members.
+                entriesClone.RemoveWhere(other => entry.KeyEquals(other, false) && entry.Cidr.Contains(other.Cidr));
+            }
+
+            // Go through the system set updating targetEntries if we find something, removing from system if we don't
+            foreach (var s in Entries.OrderBy(entry => entry.Cidr.Prefix))
+            {
+                if (!entriesClone.Contains(s)) continue;
                 BigInteger found;
                 IpSetEntry f;
                 if (targetEntries.FindCidr(s, out f, out found))
                 {
                     if (found == BigInteger.Zero)
                     {
-                        foreach (var s2 in Entries)
-                            if (f.Cidr.Contains(s2.Cidr))
-                                // size of cidr has changed
-                                if (entriesClone.Remove(s))
-                                    _system.SetAdapter.DeleteEntry(s2);
+                        foreach (var s2 in Entries.OrderBy(entry => entry.Cidr.Prefix))
+                            if (f.Cidr.Contains(s2.Cidr) && f.KeyEquals(s2, false))
+                                DeleteRange(s2);
 
                         targetEntries[f] = -1;
                     }
@@ -266,18 +289,16 @@ namespace IPTables.Net.IpSet
                 }
                 else
                 {
-                    if (entriesClone.Remove(s)) _system.SetAdapter.DeleteEntry(s);
+                    DeleteRange(s);
                 }
             }
 
             // Everything that remains needs to be added
             foreach (var s in targetEntries.Where(a => a.Value != 0))
             {
-                if (s.Value > BigInteger.Zero)
-                    foreach (var s2 in entriesClone)
-                        if (s.Key.Cidr.Contains(s2.Cidr) && s.Key.KeyEquals(s2, false))
-                            // size of cidr has changed
-                            _system.SetAdapter.DeleteEntry(s2);
+                foreach (var s2 in entriesClone.OrderBy(entry => entry.Cidr.Prefix).ToList())
+                    if (s.Key.Cidr.Contains(s2.Cidr) && s.Key.KeyEquals(s2, false))
+                        DeleteRange(s2);
 
                 _system.SetAdapter.AddEntry(s.Key);
             }
@@ -285,7 +306,7 @@ namespace IPTables.Net.IpSet
 
         protected void SyncEntriesPlain(IEnumerable<IpSetEntry> entries)
         {
-            var targetEntries = entries.ToHashSet(IpSetEntryKeyComparer.Instance);
+            var targetEntries = entries.Select(entry => entry.CopyToSet(entry.Set)).ToHashSet(IpSetEntryKeyComparer.Instance);
 
             // Go through the system set updating targetEntries if we find something, removing from system if we don't
             foreach (var s in Entries)

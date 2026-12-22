@@ -63,9 +63,9 @@ namespace IPTables.Net.Supporting
         public static bool FindCidr<TValue>(this IDictionary<IpCidr, TValue> dict, IpCidr findOriginal, out IpCidr o,
             out TValue f)
         {
-            for (var i = findOriginal.Prefix; i != 0; i++)
+            for (var i = (int)findOriginal.Prefix; i >= 0; i--)
             {
-                var find = IpCidr.NewRebase(findOriginal.Address, i);
+                var find = IpCidr.NewRebase(findOriginal.Address, (uint)i);
                 if (dict.TryGetValue(find, out f))
                 {
                     Debug.Assert(find.Equals(findOriginal) || find.Contains(findOriginal));
@@ -85,9 +85,9 @@ namespace IPTables.Net.Supporting
         {
             var find = new IpSetEntry(findOriginal.Set, findOriginal.Cidr, findOriginal.Protocol, findOriginal.Port,
                 findOriginal.Mac) { Cidr2 = findOriginal.Cidr2 };
-            for (var i = find.Cidr.Prefix; i != 0; i--)
+            for (var i = (int)find.Cidr.Prefix; i >= 0; i--)
             {
-                find.Cidr = IpCidr.NewRebase(find.Cidr.Address, i);
+                find.Cidr = IpCidr.NewRebase(find.Cidr.Address, (uint)i);
                 if (dict.TryGetValue(find, out f))
                 {
                     Debug.Assert(find.Cidr.Equals(findOriginal.Cidr) || find.Cidr.Contains(findOriginal.Cidr));

@@ -47,12 +47,7 @@ namespace IPTables.Net.IpSet
                     if (systemSet == null)
                     {
                         System.SetAdapter.CreateSet(set);
-                        systemSet = new IpSetSet(set.Type, set.Name, set.Timeout, set.Family, System, set.SyncMode,
-                            set.BitmapRange, set.CreateOptions)
-                        {
-                            HashSize = set.HashSize, MaxElem = set.MaxElem,
-                            BucketSize = set.BucketSize, InitVal = set.InitVal
-                        };
+                        systemSet = set.CopyConfiguration(set.Name);
                         created = true;
                     }
                     else if (!systemSet.SetEquals(set))
@@ -65,12 +60,7 @@ namespace IPTables.Net.IpSet
                         do { temporaryName = "ipt_" + Guid.NewGuid().ToString("N").Substring(0, 27); }
                         while (systemSets.HasSet(temporaryName) || _sets.ContainsKey(temporaryName));
                         var entries = set.SyncMode == IpSetSyncMode.SetOnly ? systemSet.Entries : set.Entries;
-                        var replacement = new IpSetSet(set.Type, temporaryName, set.Timeout, set.Family, System,
-                            set.SyncMode, set.BitmapRange, set.CreateOptions)
-                        {
-                            HashSize = set.HashSize, MaxElem = set.MaxElem,
-                            BucketSize = set.BucketSize, InitVal = set.InitVal
-                        };
+                        var replacement = set.CopyConfiguration(temporaryName);
                         System.SetAdapter.CreateSet(replacement);
                         temporarySets.Add(temporaryName);
 
@@ -78,9 +68,7 @@ namespace IPTables.Net.IpSet
                         // staging name before the atomic swap makes it visible to rules.
                         foreach (var entry in entries)
                         {
-                            var copy = IpSetEntry.ParseFromParts(replacement, entry.GetKeyCommand());
-                            copy.Timeout = entry.Timeout;
-                            System.SetAdapter.AddEntry(copy);
+                            System.SetAdapter.AddEntry(entry.CopyToSet(replacement));
                         }
                         System.SetAdapter.SwapSet(temporaryName, set.Name);
                         System.SetAdapter.DestroySet(temporaryName);
