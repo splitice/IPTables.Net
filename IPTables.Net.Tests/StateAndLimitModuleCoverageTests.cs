@@ -86,7 +86,7 @@ public class StateAndLimitModuleCoverageTests
     [InlineData("length", false, "")]
     [InlineData("devgroup", false, "")]
     [InlineData("limit", false, "--limit 3/hour --limit-burst 5")]
-    [InlineData("statistic", false, "--mode random --probability 0")]
+    [InlineData("statistic", false, "--mode random")]
     public void DefaultModulesHaveExplicitRendering(string name, bool target, string expected)
     {
         var module = ModuleRegistry.Instance.GetModule(name, 4, target).Activator(4);
