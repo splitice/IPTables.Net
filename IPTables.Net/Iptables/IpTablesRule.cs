@@ -26,12 +26,16 @@ namespace IPTables.Net.Iptables
         {
             public virtual bool Equals(IpTablesRule x, IpTablesRule y)
             {
-                return x.Compare(y);
+                return ReferenceEquals(x, y) || x != null && x.Compare(y);
             }
 
             public int GetHashCode(IpTablesRule obj)
             {
-                throw new NotImplementedException();
+                if (obj == null) return 0;
+                var moduleHash = 0;
+                foreach (var module in obj._moduleData)
+                    moduleHash ^= HashCode.Combine(module.Key, module.Value);
+                return HashCode.Combine(obj.Chain, obj.ModuleCount, moduleHash);
             }
         }
 
@@ -45,11 +49,16 @@ namespace IPTables.Net.Iptables
             public override bool Equals(IpTablesRule x, IpTablesRule y)
             {
                 var ret = base.Equals(x, y);
-                if (!ret)
+                if (!ret && x != null && y != null && x.Chain != null && y.Chain != null)
                 {
                     var diff = x._moduleData.DictionaryDiffering(y.ModuleDataInternal);
                     Console.WriteLine("1: {0}\r\n2: {1}\r\nDifference: {2}", x.GetActionCommand(), y.GetActionCommand(),
                         diff);
+                    if (diff == null)
+                    {
+                        Console.WriteLine("Chain context or match order differs");
+                        return false;
+                    }
 
                     IIpTablesModule xModule;
                     if (!x._moduleData.TryGetValue(diff, out xModule))
@@ -79,7 +88,7 @@ namespace IPTables.Net.Iptables
                         {
                             var xValue = Dynamic.InvokeGet(xModule, memberName);
                             var yValue = Dynamic.InvokeGet(yModule, memberName);
-                            if (!xValue.Equals(yValue))
+                            if (!object.Equals(xValue, yValue))
                             {
                                 found = true;
                                 Console.WriteLine("{0} did not match", memberName);
@@ -536,7 +545,7 @@ namespace IPTables.Net.Iptables
 
         public bool Compare(IpTablesRule y)
         {
-            if (y == null || !Chain.Equals(y.Chain)) return false;
+            if (y == null || !Equals(Chain, y.Chain)) return false;
             // xt match evaluation order can change stateful behavior even when module values agree.
             var matches = _moduleData.Where(module => module.Value.NeedsLoading && module.Key != "comment").Select(module => module.Key);
             var otherMatches = y._moduleData.Where(module => module.Value.NeedsLoading && module.Key != "comment").Select(module => module.Key);

@@ -10,21 +10,29 @@ namespace IPTables.Net.Iptables.DataTypes
     public struct IPPortOrRange
     {
         private static Regex ParsePattern = new Regex(
-            @"^(?:(?:(?:\[(?<ip1_1>[0-9a-fA-f\:]+)\]-)?\[(?<ip2_1>[0-9a-fA-f\:]+)\](?::(?<port_1>[0-9\-]+))?)|(?:(?:(?<ip1_2>[0-9\.]+)-)?(?<ip2_2>[0-9\.]+)(?::(?<port_2>[0-9\-]+))?)|(?:(?:(?<ip1_3>[0-9a-fA-f\:]+)-)?(?<ip2_3>[0-9a-fA-f\:]+)))$");
+            @"^(?:(?:(?:\[(?<ip1_1>[0-9a-fA-F\:\.]+)\]-)?\[(?<ip2_1>[0-9a-fA-F\:\.]+)\](?::(?<port_1>[0-9\-]+))?)|(?:(?:(?<ip1_2>[0-9\.]+)-)?(?<ip2_2>[0-9\.]+)(?::(?<port_2>[0-9\-]+))?)|(?:(?:(?<ip1_3>[0-9a-fA-F\:\.]+)-)?(?<ip2_3>[0-9a-fA-F\:\.]+)))$");
 
         private readonly IPAddress _lowerAddress;
         private readonly IPAddress _upperAddress;
-        private PortOrRange _port;
+        private readonly PortOrRange _port;
+        private readonly bool _hasPort;
 
         public IPPortOrRange(IPAddress lowerAddress, IPAddress upperAddress, PortOrRange port)
+            : this(lowerAddress, upperAddress, port, port.LowerPort != 0 || port.UpperPort != 0) { }
+
+        /// <summary>Use hasPort to distinguish an explicit zero port from an omitted port.</summary>
+        public IPPortOrRange(IPAddress lowerAddress, IPAddress upperAddress, PortOrRange port, bool hasPort)
         {
+            ArgumentNullException.ThrowIfNull(lowerAddress);
+            ArgumentNullException.ThrowIfNull(upperAddress);
             if (lowerAddress.AddressFamily != upperAddress.AddressFamily ||
                 new BigInteger(lowerAddress.GetAddressBytes(), true, true) > new BigInteger(upperAddress.GetAddressBytes(), true, true))
                 throw new ArgumentException("Invalid address range");
             if (port.UpperPort > ushort.MaxValue) throw new ArgumentOutOfRangeException(nameof(port));
             _lowerAddress = lowerAddress;
             _upperAddress = upperAddress;
-            _port = port;
+            _port = hasPort ? port : PortOrRange.Any;
+            _hasPort = hasPort;
         }
 
         public IPPortOrRange(IPAddress lowerAddress, IPAddress upperAddress) : this(lowerAddress, upperAddress, PortOrRange.Any) { }
@@ -36,12 +44,13 @@ namespace IPTables.Net.Iptables.DataTypes
         public IPAddress UpperAddress => _upperAddress;
 
         public PortOrRange Port => _port;
+        public bool HasPort => _hasPort;
 
         private string PortStringRepresentation()
         {
-            if (_port.LowerPort == 0 && _port.UpperPort == 0) return "";
+            if (!_hasPort) return "";
 
-            return _port.ToString();
+            return _port.IsRange() ? $"{_port.LowerPort}-{_port.UpperPort}" : _port.LowerPort.ToString();
         }
 
         public override string ToString()
@@ -89,7 +98,7 @@ namespace IPTables.Net.Iptables.DataTypes
             if (lowerIp == null) lowerIp = upperIp;
 
             if (port == null) return new IPPortOrRange(lowerIp, upperIp);
-            return new IPPortOrRange(lowerIp, upperIp, PortOrRange.Parse(port, '-'));
+            return new IPPortOrRange(lowerIp, upperIp, PortOrRange.Parse(port, '-'), true);
         }
     }
 }
