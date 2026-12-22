@@ -40,9 +40,13 @@ namespace IPTables.Net.Iptables.Modules.Tcp
         {
             if (ReferenceEquals(null, other)) return false;
             if (ReferenceEquals(this, other)) return true;
-            return Equals(DestinationPort, other.DestinationPort) && Equals(SourcePort, other.SourcePort) &&
-                   Equals(TcpFlags, other.TcpFlags) && Equals(TcpOption, other.TcpOption);
+            return Equals(PortOrRange.NormalizeTransportMatch(DestinationPort), PortOrRange.NormalizeTransportMatch(other.DestinationPort)) && Equals(PortOrRange.NormalizeTransportMatch(SourcePort), PortOrRange.NormalizeTransportMatch(other.SourcePort)) &&
+                   Equals(ComparisonFlags, other.ComparisonFlags) && Equals(TcpOption, other.TcpOption);
         }
+
+        private ValueOrNot<TcpFlagMatch> ComparisonFlags =>
+            !TcpFlags.Null && !TcpFlags.Not && TcpFlags.Value.Comparing.Count == 0 && TcpFlags.Value.MustHave.Count == 0
+                ? default : TcpFlags;
 
         public bool NeedsLoading => true;
 
@@ -52,12 +56,12 @@ namespace IPTables.Net.Iptables.Modules.Tcp
             {
                 case OptionSourcePortLong:
                 case OptionSourcePortShort:
-                    SourcePort.Set(not, PortOrRange.Parse(parser.GetNextArg(), ':', true));
+                    SourcePort.Set(not, PortOrRange.Parse(parser.GetNextArg(), ':', nativeBaseZero: true, allowOpenBounds: true));
                     return 1;
 
                 case OptionDestinationPortLong:
                 case OptionDestinationPortShort:
-                    DestinationPort.Set(not, PortOrRange.Parse(parser.GetNextArg(), ':', true));
+                    DestinationPort.Set(not, PortOrRange.Parse(parser.GetNextArg(), ':', nativeBaseZero: true, allowOpenBounds: true));
                     return 1;
 
                 case OptionDestinationTcpFlags:
@@ -142,9 +146,9 @@ namespace IPTables.Net.Iptables.Modules.Tcp
         {
             unchecked
             {
-                var hashCode = DestinationPort.GetHashCode();
-                hashCode = (hashCode * 397) ^ SourcePort.GetHashCode();
-                hashCode = (hashCode * 397) ^ TcpFlags.GetHashCode();
+                var hashCode = PortOrRange.NormalizeTransportMatch(DestinationPort).GetHashCode();
+                hashCode = (hashCode * 397) ^ PortOrRange.NormalizeTransportMatch(SourcePort).GetHashCode();
+                hashCode = (hashCode * 397) ^ ComparisonFlags.GetHashCode();
                 hashCode = (hashCode * 397) ^ TcpOption.GetHashCode();
                 return hashCode;
             }

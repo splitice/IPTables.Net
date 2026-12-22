@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
@@ -25,7 +25,7 @@ namespace IPTables.Net.Iptables.Modules.Udp
         {
             if (ReferenceEquals(null, other)) return false;
             if (ReferenceEquals(this, other)) return true;
-            return Equals(DestinationPort, other.DestinationPort) && Equals(SourcePort, other.SourcePort);
+            return Equals(PortOrRange.NormalizeTransportMatch(DestinationPort), PortOrRange.NormalizeTransportMatch(other.DestinationPort)) && Equals(PortOrRange.NormalizeTransportMatch(SourcePort), PortOrRange.NormalizeTransportMatch(other.SourcePort));
         }
 
         public bool NeedsLoading => true;
@@ -36,12 +36,12 @@ namespace IPTables.Net.Iptables.Modules.Udp
             {
                 case OptionSourcePortLong:
                 case OptionSourcePortShort:
-                    SourcePort.Set(not, PortOrRange.Parse(parser.GetNextArg(), ':'));
+                    SourcePort.Set(not, PortOrRange.Parse(parser.GetNextArg(), ':', nativeBaseZero: false, allowOpenBounds: true));
                     return 1;
 
                 case OptionDestinationPortLong:
                 case OptionDestinationPortShort:
-                    DestinationPort.Set(not, PortOrRange.Parse(parser.GetNextArg(), ':'));
+                    DestinationPort.Set(not, PortOrRange.Parse(parser.GetNextArg(), ':', nativeBaseZero: false, allowOpenBounds: true));
                     return 1;
             }
 
@@ -96,8 +96,8 @@ namespace IPTables.Net.Iptables.Modules.Udp
         {
             unchecked
             {
-                var hashCode = DestinationPort.GetHashCode();
-                hashCode = (hashCode * 397) ^ SourcePort.GetHashCode();
+                var hashCode = PortOrRange.NormalizeTransportMatch(DestinationPort).GetHashCode();
+                hashCode = (hashCode * 397) ^ PortOrRange.NormalizeTransportMatch(SourcePort).GetHashCode();
                 return hashCode;
             }
         }

@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Text;
+using IPTables.Net.Iptables.DataTypes;
 using IPTables.Net.Iptables.Helpers;
 using IPTables.Net.Supporting;
 
@@ -35,7 +36,7 @@ namespace IPTables.Net.Iptables.Modules.Log
                     LogPrefix = parser.GetNextArg();
                     return 1;
                 case OptionLevelLong:
-                    LogLevel = int.Parse(parser.GetNextArg());
+                    LogLevel = ParseLevel(parser.GetNextArg());
                     return 1;
             }
 
@@ -43,6 +44,24 @@ namespace IPTables.Net.Iptables.Modules.Log
         }
 
         public bool NeedsLoading => false;
+
+        private static int ParseLevel(string value)
+        {
+            var level = value switch
+            {
+                "emerg" or "panic" => 0u,
+                "alert" => 1u,
+                "crit" => 2u,
+                "error" => 3u,
+                "warning" => 4u,
+                "notice" => 5u,
+                "info" => 6u,
+                "debug" => 7u,
+                _ => FlexibleUInt32.Parse(value)
+            };
+            if (level > 7) throw new ArgumentOutOfRangeException(nameof(value), "Log level must be between zero and seven");
+            return (int)level;
+        }
 
         public string GetRuleString()
         {

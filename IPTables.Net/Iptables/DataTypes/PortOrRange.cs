@@ -46,13 +46,30 @@ namespace IPTables.Net.Iptables.DataTypes
 
         public static PortOrRange Parse(string getNextArg, char splitChar, bool nativeBaseZero)
         {
-            uint ParseValue(string text) => nativeBaseZero ? FlexibleUInt32.Parse(text) : uint.Parse(text);
+            return Parse(getNextArg, splitChar, nativeBaseZero, false);
+        }
+
+        public static PortOrRange Parse(string getNextArg, char splitChar, bool nativeBaseZero, bool allowOpenBounds)
+        {
+            uint ParseValue(string text)
+            {
+                var value = nativeBaseZero ? FlexibleUInt32.Parse(text) : uint.Parse(text);
+                if (allowOpenBounds && value > ushort.MaxValue)
+                    throw new ArgumentOutOfRangeException(nameof(text), "The value must fit a sixteen-bit range");
+                return value;
+            }
             var split = getNextArg.Split(new[] {splitChar});
             if (split.Length == 1) return new PortOrRange(ParseValue(split[0]), splitChar);
 
             if (split.Length != 2) throw new FormatException("Expected one value or two range endpoints");
-            return new PortOrRange(ParseValue(split[0]), ParseValue(split[1]), splitChar);
+            var lower = allowOpenBounds && split[0].Length == 0 ? 0 : ParseValue(split[0]);
+            var upper = allowOpenBounds && split[1].Length == 0 ? ushort.MaxValue : ParseValue(split[1]);
+            return new PortOrRange(lower, upper, splitChar);
         }
+
+        internal static ValueOrNot<PortOrRange> NormalizeTransportMatch(ValueOrNot<PortOrRange> value) =>
+            !value.Null && !value.Not && value.Value.LowerPort == 0 && value.Value.UpperPort == ushort.MaxValue
+                ? default : value;
 
         public bool Equals(PortOrRange other)
         {
