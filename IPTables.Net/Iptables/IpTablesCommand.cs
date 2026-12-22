@@ -49,35 +49,43 @@ namespace IPTables.Net.Iptables
 
         public override string ToString()
         {
-            if (_type == IpTablesCommandType.Add) return _rule.GetCommand();
-            if (_type == IpTablesCommandType.Delete) return string.Format("-D {0} {1}", ChainName, _offset + 1);
-            if (_type == IpTablesCommandType.Replace)
-                return string.Format("-R {0} {1} {2}", ChainName, _offset + 1, _rule.GetCommand(true).Substring(3));
-            if (_type == IpTablesCommandType.Insert)
-                return string.Format("-I {0} {1} {2}", ChainName, _offset + 1, _rule.GetCommand(true).Substring(3));
-
-            throw new Exception("Unknown command type");
+            var action = _type switch
+            {
+                IpTablesCommandType.Add => "-A",
+                IpTablesCommandType.Delete => "-D",
+                IpTablesCommandType.Insert => "-I",
+                IpTablesCommandType.Replace => "-R",
+                _ => throw new Exception("Unknown command type")
+            };
+            var positional = _type != IpTablesCommandType.Add && _offset >= 0;
+            var position = positional ? " " + (_offset + 1) : "";
+            var table = string.IsNullOrEmpty(Table) || Table == "filter" ? "" : " -t " + Table;
+            var specification = _type == IpTablesCommandType.Delete && positional ? "" : _rule?.GetCommand(false);
+            return $"{action} {ChainName}{position}{table} {specification}".TrimEnd();
         }
 
         public static IpTablesCommand Parse(string rule, IpTablesSystem system, IpTablesChainSet chains,
-            int version = 4, string defaultTable = "filter")
+            int version = -1, string defaultTable = "filter")
         {
             CommandParser parser;
             return Parse(rule, system, chains, out parser, version, defaultTable);
         }
 
         internal static IpTablesCommand Parse(string rule, IpTablesSystem system, IpTablesChainSet chains,
-            out CommandParser parserOut, int version = 4, string defaultTable = "filter")
+            out CommandParser parserOut, int version = -1, string defaultTable = "filter")
         {
-            Debug.Assert(chains.IpVersion == version);
+            if (version == -1) version = chains?.IpVersion ?? 4;
+            if (chains != null && chains.IpVersion != version)
+                throw new ArgumentException("Parser address family does not match the chain set", nameof(version));
             string[] arguments;
-            try { arguments = ArgumentHelper.SplitArguments(rule); }
+            bool[] literalArguments;
+            try { arguments = ArgumentHelper.SplitArguments(rule, out literalArguments); }
             catch (Exception ex) { throw new IpTablesParserException(rule, ex); }
             var count = arguments.Length;
             var ipRule = new IpTablesRule(system, new IpTablesChain(defaultTable, null, version, system));
             var ipCmd = new IpTablesCommand(null, defaultTable, IpTablesCommandType.Unknown, -1, ipRule);
 
-            var parser = new CommandParser(arguments, ipCmd, chains, version);
+            var parser = new CommandParser(arguments, ipCmd, chains, version, false, literalArguments);
             parserOut = parser;
             try
             {

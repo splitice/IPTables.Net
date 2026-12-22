@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -26,8 +26,9 @@ namespace IPTables.Net.Iptables.U32
 
         public static U32Range Parse(ref string expr)
         {
-            var r = new Regex(@"^(0x[A-Fa-f0-9]+|[0-9]+)(?:\:(0x[A-Fa-f0-9]+|[0-9]+))?");
+            var r = new Regex(@"^([+]?(?:0[xX][A-Fa-f0-9]+|[0-9]+))(?:\:([+]?(?:0[xX][A-Fa-f0-9]+|[0-9]+)))?");
             var match = r.Match(expr);
+            if (!match.Success) throw new FormatException("Missing U32 value or range");
             expr = expr.Substring(match.Length);
             return new U32Range(FlexibleUInt32.Parse(match.Groups[1].Value),
                 FlexibleUInt32.Parse(string.IsNullOrEmpty(match.Groups[2].Value)

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -71,15 +71,16 @@ namespace IPTables.Net.Iptables.U32
 
         public static U32Location Parse(ref string expr)
         {
-            var r = new Regex(@"^(0x[a-f0-9A-F]+|[0-9]+)");
+            var r = new Regex(@"^([+]?(?:0[xX][a-f0-9A-F]+|[0-9]+))");
             var match = r.Match(expr);
+            if (!match.Success) throw new FormatException("Missing U32 location");
             expr = expr.Substring(match.Length);
 
             var loc = new U32Location(null, Operator.None, FlexibleUInt32.Parse(match.Groups[1].Value));
 
             do
             {
-                r = new Regex(@"^(\&|\<\<|\>\>|\@)(0x[A-Fa-f0-9]+|[0-9]+)");
+                r = new Regex(@"^(\&|\<\<|\>\>|\@)([+]?(?:0[xX][A-Fa-f0-9]+|[0-9]+))");
                 match = r.Match(expr);
                 if (!match.Success) break;
                 expr = expr.Substring(match.Length);

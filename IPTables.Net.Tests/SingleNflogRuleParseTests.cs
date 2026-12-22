@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using IPTables.Net.Iptables;
 
 namespace IPTables.Net.Tests
@@ -17,13 +17,13 @@ namespace IPTables.Net.Tests
         }
 
         [Theory]
-        [InlineData("-A INPUT -j NFLOG --nflog-prefix 'prefix text'", "-A INPUT -j NFLOG --nflog-prefix 'prefix text'")]
-        [InlineData("-A INPUT -j NFLOG --nflog-range 128", "-A INPUT -j NFLOG --nflog-range 128")]
-        [InlineData("-A INPUT -j NFLOG --nflog-threshold 10", "-A INPUT -j NFLOG --nflog-threshold 10")]
-        [InlineData("-A INPUT -j NFLOG --nflog-group 30 --nflog-prefix 'prefix text' --nflog-range 128 --nflog-threshold 10", "-A INPUT -j NFLOG --nflog-group 30 --nflog-prefix 'prefix text' --nflog-range 128 --nflog-threshold 10")]
-        public void TestNflogOptionRoundTrip(string input, string expected)
+        [InlineData("-A INPUT -j NFLOG --nflog-prefix 'prefix text'")]
+        [InlineData("-A INPUT -j NFLOG --nflog-range 128")]
+        [InlineData("-A INPUT -j NFLOG --nflog-threshold 10")]
+        [InlineData("-A INPUT -j NFLOG --nflog-group 30 --nflog-prefix 'prefix text' --nflog-range 128 --nflog-threshold 10")]
+        public void TestNflogOptionRoundTrip(string input)
         {
-            RuleParseAssert.RoundTrips(input, expected);
+            RuleParseAssert.RoundTrips(input);
         }
     }
 }

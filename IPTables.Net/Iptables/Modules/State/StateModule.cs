@@ -18,6 +18,13 @@ namespace IPTables.Net.Iptables.Modules.State
         {
         }
 
+        public override object Clone()
+        {
+            var clone = (StateModule)MemberwiseClone();
+            if (State != null) clone.State = new ConnectionStateSet(State.States);
+            return clone;
+        }
+
         public bool Equals(StateModule other)
         {
             if (ReferenceEquals(null, other)) return false;

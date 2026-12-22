@@ -18,7 +18,8 @@ namespace IPTables.Net.Iptables.U32
 
         public new static U32AndTestStatement Parse(ref string strExpr)
         {
-            if (strExpr.Length <= 2 || strExpr[0] != '&' || strExpr[1] != '&') return null;
+            if (strExpr.Length <= 2 || !strExpr.StartsWith("&&", StringComparison.Ordinal))
+                throw new FormatException("Incomplete U32 conjunction");
 
             strExpr = strExpr.Substring(2);
             var baseStatement = U32TestStatement.Parse(ref strExpr);

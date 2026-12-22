@@ -88,6 +88,8 @@ namespace IPTables.Net.Iptables
 
         public void AddChain(IpTablesChain chain)
         {
+            ArgumentNullException.ThrowIfNull(chain);
+            if (chain.IpVersion != IpVersion) throw new ArgumentException("Chain address family does not match the chain set", nameof(chain));
             if (HasChain(chain)) throw new IpTablesNetException(String.Format("ChainSet already contains {0} chain", chain.Name));
 
             _chains.Add(chain);
@@ -113,6 +115,8 @@ namespace IPTables.Net.Iptables
 
         public IpTablesChain GetChainOrAdd(IpTablesChain chain)
         {
+            ArgumentNullException.ThrowIfNull(chain);
+            if (chain.IpVersion != IpVersion) throw new ArgumentException("Chain address family does not match the chain set", nameof(chain));
             var chainFound = GetChainOrDefault(((IpTablesChain) chain).Name, ((IpTablesChain) chain).Table);
 
             if (chainFound == null)
@@ -126,8 +130,13 @@ namespace IPTables.Net.Iptables
 
         public void AddRule(IpTablesRule rule)
         {
-            var chain = GetChainOrAdd(rule.Chain);
-            chain.AddRule(rule);
+            ArgumentNullException.ThrowIfNull(rule);
+            if (rule.Chain == null) throw new ArgumentException("Rule must have a chain", nameof(rule));
+            if (rule.IpVersion != IpVersion) throw new ArgumentException("Rule address family does not match the chain set", nameof(rule));
+            var chain = GetChainOrAdd(rule.Chain.Name, rule.Chain.Table, rule.Chain.System);
+            chain.AddRule(ReferenceEquals(rule.Chain, chain) && ReferenceEquals(rule.System, chain.System)
+                ? rule
+                : rule.CopyToChain(chain));
         }
 
         public IpTablesChain GetChainOrDefault(string chain, string table)

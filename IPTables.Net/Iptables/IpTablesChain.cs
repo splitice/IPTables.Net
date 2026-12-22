@@ -35,8 +35,9 @@ namespace IPTables.Net.Iptables
             _name = chainName;
             _table = table;
             _system = system;
-            _rules = rules;
             _ipVersion = ipVersion;
+            ArgumentNullException.ThrowIfNull(rules);
+            _rules = rules.Select(OwnRule).ToList();
         }
 
         public IpTablesChain(string table, string chainName, int ipVersion, IpTablesSystem system)
@@ -58,9 +59,19 @@ namespace IPTables.Net.Iptables
 
         public int IpVersion => _ipVersion;
 
+        private IpTablesRule OwnRule(IpTablesRule rule)
+        {
+            ArgumentNullException.ThrowIfNull(rule);
+            if (rule.Chain == null || rule.IpVersion != IpVersion)
+                throw new ArgumentException("Rule must belong to the chain's address family", nameof(rule));
+            return ReferenceEquals(rule.Chain, this) && ReferenceEquals(rule.System, System)
+                ? rule
+                : rule.CopyToChain(this);
+        }
+
         public void AddRule(IpTablesRule rule)
         {
-            Rules.Add(rule);
+            Rules.Add(OwnRule(rule));
         }
 
         public void DeleteRule(int offset)
@@ -75,12 +86,12 @@ namespace IPTables.Net.Iptables
 
         public void InsertRule(int offset, IpTablesRule rule)
         {
-            Rules.Insert(offset, rule);
+            Rules.Insert(offset, OwnRule(rule));
         }
 
         public void ReplaceRule(int offset, IpTablesRule rule)
         {
-            Rules[offset] = rule;
+            Rules[offset] = OwnRule(rule);
         }
 
         public IpTablesSystem System => _system;

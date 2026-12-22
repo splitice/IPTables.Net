@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
@@ -22,6 +22,15 @@ namespace IPTables.Net.Iptables.Modules.Multiport
 
         public MultiportModule(int version) : base(version)
         {
+        }
+
+        public override object Clone()
+        {
+            var clone = (MultiportModule)MemberwiseClone();
+            if (!Ports.Null) clone.Ports = new ValueOrNot<IEnumerable<PortOrRange>>(Ports.Value.ToList(), Ports.Not);
+            if (!SourcePorts.Null) clone.SourcePorts = new ValueOrNot<IEnumerable<PortOrRange>>(SourcePorts.Value.ToList(), SourcePorts.Not);
+            if (!DestinationPorts.Null) clone.DestinationPorts = new ValueOrNot<IEnumerable<PortOrRange>>(DestinationPorts.Value.ToList(), DestinationPorts.Not);
+            return clone;
         }
 
         public bool Equals(MultiportModule other)
@@ -90,8 +99,6 @@ namespace IPTables.Net.Iptables.Modules.Multiport
 
             if (!Ports.Null && Ports.Value.Count() != 0)
             {
-                if (sb.Length != 0)
-                    sb.Append(" ");
                 if (Ports.Not)
                     sb.Append("! ");
                 sb.Append(OptionPorts + " ");
@@ -124,7 +131,7 @@ namespace IPTables.Net.Iptables.Modules.Multiport
         private HashSet<PortOrRange> ParseListOfPortOrRanges(string csv)
         {
             var ret = new HashSet<PortOrRange>();
-            foreach (var a in csv.Split(new[] {','})) ret.Add(PortOrRange.Parse(a, ':'));
+            foreach (var a in csv.Split(new[] {','})) ret.Add(PortOrRange.Parse(a, ':', true));
             return ret;
         }
 
@@ -156,13 +163,15 @@ namespace IPTables.Net.Iptables.Modules.Multiport
 
         public override int GetHashCode()
         {
-            unchecked
-            {
-                var hashCode = Ports.GetHashCode();
-                hashCode = (hashCode * 397) ^ DestinationPorts.GetHashCode();
-                hashCode = (hashCode * 397) ^ SourcePorts.GetHashCode();
-                return hashCode;
-            }
+            return HashCode.Combine(HashPorts(Ports), HashPorts(DestinationPorts), HashPorts(SourcePorts));
+        }
+
+        private static int HashPorts(ValueOrNot<IEnumerable<PortOrRange>> ports)
+        {
+            var hash = 0;
+            if (!ports.Null)
+                foreach (var port in ports.Value.Distinct()) hash ^= port.GetHashCode();
+            return HashCode.Combine(ports.Null, ports.Not, hash);
         }
     }
 }

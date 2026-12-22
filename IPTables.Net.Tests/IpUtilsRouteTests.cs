@@ -39,7 +39,16 @@ namespace IPTables.Net.Tests
             var systemFactory = new MockIptablesSystemFactory();
             var ipUtils = new IpRouteController(systemFactory);
             var one = ipUtils.ParseObjectInternal("anycast fe80:: dev tap0 table local proto kernel metric 0 pref medium", "to");
-            Assert.Equal("fe80:: dev tap0 table local proto kernel metric 0 pref medium anycast", string.Join(" ", ipUtils.ExportObject(one)));
+            Assert.Equal("anycast fe80:: dev tap0 table local proto kernel metric 0 pref medium", string.Join(" ", ipUtils.ExportObject(one)));
+        }
+
+        [Theory]
+        [InlineData("default dev lock proto kernel scope link")]
+        [InlineData("default table lock proto static")]
+        public void LockIsAnOrdinaryValueOutsideRouteMetrics(string text)
+        {
+            var routes = new IpRouteController(new ScriptedSystem());
+            Assert.Equal(text, string.Join(" ", routes.ExportObject(routes.ParseObject(text))));
         }
     }
 }

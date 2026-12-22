@@ -25,13 +25,15 @@ namespace IPTables.Net.Iptables.U32
         {
             var right = new List<U32Range>();
             var left = U32Location.Parse(ref strExpr);
-            if (strExpr.Length == 0 || strExpr[0] != '=') return null;
+            if (strExpr.Length == 0 || strExpr[0] != '=') throw new FormatException("Missing U32 comparison");
             strExpr = strExpr.Substring(1);
-            do
+            while (true)
             {
-                if (strExpr[0] == ',') strExpr = strExpr.Substring(1);
+                if (strExpr.Length == 0) throw new FormatException("Missing U32 comparison value");
                 right.Add(U32Range.Parse(ref strExpr));
-            } while (strExpr.Length != 0 && strExpr[0] == ',');
+                if (strExpr.Length == 0 || strExpr[0] != ',') break;
+                strExpr = strExpr.Substring(1);
+            }
 
             return new U32TestStatement(left, right);
         }
@@ -53,10 +55,10 @@ namespace IPTables.Net.Iptables.U32
 
         public override int GetHashCode()
         {
-            unchecked
-            {
-                return ((Left != null ? Left.GetHashCode() : 0) * 397) ^ (Right != null ? Right.GetHashCode() : 0);
-            }
+            var hash = new HashCode();
+            hash.Add(Left);
+            foreach (var range in Right) hash.Add(range);
+            return hash.ToHashCode();
         }
     }
 }

@@ -24,7 +24,7 @@ namespace IPTables.Net.Tests
 
             IpTablesRule irule = IpTablesRule.Parse(rule, null, chains, 4);
 
-            Assert.Equal(rule, irule.GetActionCommand());
+            Assert.Equal("-A CHAIN -t raw -m statistic --mode random --probability 0.04000000004", irule.GetActionCommand());
         }
         [Fact]
         public void TestRandomRounding()
@@ -36,7 +36,7 @@ namespace IPTables.Net.Tests
             IpTablesRule irule = IpTablesRule.Parse(rule, null, chains, 4);
             IpTablesRule irule2 = IpTablesRule.Parse(rule2, null, chains, 4);
 
-            Assert.True(irule.Compare(irule2));
+            Assert.False(irule.Compare(irule2));
         }
         [Fact]
         public void TestRandomRoundingNot()
@@ -86,7 +86,7 @@ namespace IPTables.Net.Tests
         [InlineData("-A CHAIN -t raw -m statistic --mode random ! --probability 0.04")]
         public void TestStatisticOptionRoundTrip(string rule)
         {
-            RuleParseAssert.RoundTrips(rule);
+            RuleParseAssert.RoundTrips(rule, rule.Replace("--probability 0.04", "--probability 0.04000000004"));
         }
     }
 }

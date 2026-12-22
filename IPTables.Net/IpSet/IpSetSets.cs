@@ -33,87 +33,74 @@ namespace IPTables.Net.IpSet
         public void Sync(
             Func<IpSetSet, bool> canDeleteSet = null, bool transactional = true)
         {
-            // Start of transaction
-            if (transactional)
-                //Start transaction
-                System.SetAdapter.StartTransaction();
+            if (transactional) System.SetAdapter.StartTransaction();
+            var temporarySets = new HashSet<string>();
+            var commitAttempted = false;
 
             try
             {
-            // Dump sets in system
-            var systemSets = System.SetAdapter.SaveSets(System);
-
-            // Check sets for need to change and install entries
-            foreach (var set in _sets.Values)
-            {
-                var created = false;
-                var systemSet = systemSets.GetSetByName(set.Name);
-                if (systemSet == null)
+                var systemSets = System.SetAdapter.SaveSets(System);
+                foreach (var set in _sets.Values)
                 {
-                    //Add
-                    System.SetAdapter.CreateSet(set);
-                    systemSet = new IpSetSet(set.Type, set.Name, set.Timeout, set.Family, System, set.SyncMode,
-                        set.BitmapRange, set.CreateOptions) {HashSize = set.HashSize, MaxElem = set.MaxElem};
-                    created = true;
-                }
-                else
-                {
-                    //Update if applicable
-                    if (!systemSet.SetEquals(set))
+                    var created = false;
+                    var systemSet = systemSets.GetSetByName(set.Name);
+                    if (systemSet == null)
+                    {
+                        System.SetAdapter.CreateSet(set);
+                        systemSet = set.CopyConfiguration(set.Name);
+                        created = true;
+                    }
+                    else if (!systemSet.SetEquals(set))
                     {
                         if (systemSet.Type != set.Type || systemSet.Family != set.Family)
                             throw new IpTablesNetException("Cannot swap sets with different types or address families: " + set.Name);
-                        if (systemSets.HasSet(set.Name + "_S"))
-                            throw new IpTablesNetException("Temporary set already exists: " + set.Name + "_S");
-                        var previousEntries = systemSet.Entries;
+                        // Keep within ipset's 31-character name limit and avoid
+                        // sharing staging names between concurrent sync attempts.
+                        string temporaryName;
+                        do { temporaryName = "ipt_" + Guid.NewGuid().ToString("N").Substring(0, 27); }
+                        while (systemSets.HasSet(temporaryName) || _sets.ContainsKey(temporaryName));
+                        var entries = set.SyncMode == IpSetSyncMode.SetOnly ? systemSet.Entries : set.Entries;
+                        var replacement = set.CopyConfiguration(temporaryName);
+                        System.SetAdapter.CreateSet(replacement);
+                        temporarySets.Add(temporaryName);
 
-                        // Create a new set as _S of the target
-                        systemSet = new IpSetSet(set.Type, set.Name + "_S", set.Timeout, set.Family, System,
-                            set.SyncMode, set.BitmapRange, set.CreateOptions);
-                        systemSet.HashSize = set.HashSize;
-                        systemSet.MaxElem = set.MaxElem;
-                        systemSet.BucketSize = set.BucketSize;
-                        systemSet.InitVal = set.InitVal;
-                        System.SetAdapter.CreateSet(systemSet);
-
-                        if (set.SyncMode == IpSetSyncMode.SetOnly)
-                            foreach (var previous in previousEntries)
-                            {
-                                var copy = IpSetEntry.ParseFromParts(systemSet, previous.GetKeyCommand());
-                                copy.Timeout = previous.Timeout;
-                                System.SetAdapter.AddEntry(copy);
-                            }
-
-                        // Swap (setname becomes setname+"_S" but keeps it's items)
-                        System.SetAdapter.SwapSet(systemSet.Name, set.Name);
-                        System.SetAdapter.DestroySet(systemSet.Name);
-                        systemSet.InternalName = set.Name;
-
-                        // We created something new
-                        created = true;
+                        // Restore is a sequence of immediate operations. Fully populate the
+                        // staging name before the atomic swap makes it visible to rules.
+                        foreach (var entry in entries)
+                        {
+                            System.SetAdapter.AddEntry(entry.CopyToSet(replacement));
+                        }
+                        System.SetAdapter.SwapSet(temporaryName, set.Name);
+                        System.SetAdapter.DestroySet(temporaryName);
+                        if (!transactional) temporarySets.Remove(temporaryName);
+                        continue;
                     }
+
+                    if (set.SyncMode == IpSetSyncMode.SetAndEntries ||
+                        set.SyncMode == IpSetSyncMode.SetAndEntriesOnCreate && created)
+                        systemSet.SyncEntries(set);
                 }
 
-                if (set.SyncMode == IpSetSyncMode.SetAndEntries ||
-                    set.SyncMode == IpSetSyncMode.SetAndEntriesOnCreate && created)
-                    systemSet.SyncEntries(set);
-            }
+                if (canDeleteSet != null)
+                    foreach (var set in systemSets.Sets)
+                        if (!_sets.ContainsKey(set.Name) && canDeleteSet(set))
+                            System.SetAdapter.DestroySet(set.Name);
 
-            // Do set deletions
-            if (canDeleteSet != null)
-                foreach (var set in systemSets.Sets)
-                    if (!_sets.ContainsKey(set.Name) && canDeleteSet(set))
-                        System.SetAdapter.DestroySet(set.Name);
-
-            // End of transaction
-            if (transactional)
-                //End Transaction: COMMIT
-                if (!System.SetAdapter.EndTransactionCommit())
-                    throw new IpTablesNetException("Failed to commit IPSets");
+                if (transactional)
+                {
+                    commitAttempted = true;
+                    if (!System.SetAdapter.EndTransactionCommit())
+                        throw new IpTablesNetException("Failed to commit IPSets");
+                }
             }
             catch
             {
                 if (transactional) System.SetAdapter.EndTransactionRollback();
+                // A failed restore may already have created a staging set. Clear only
+                // our staging names, preserving the original failure and live membership.
+                if (!transactional || commitAttempted)
+                    foreach (var name in temporarySets)
+                        try { System.SetAdapter.DestroySet(name); } catch { }
                 throw;
             }
         }

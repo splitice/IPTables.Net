@@ -12,6 +12,7 @@ namespace IPTables.Net.Iptables.Modules.U32
         private const string OptionBytecode = "--u32";
 
         public U32Expression ByteCode;
+        public bool Inverted;
 
         public U32Module(int version) : base(version)
         {
@@ -21,7 +22,7 @@ namespace IPTables.Net.Iptables.Modules.U32
         {
             if (ReferenceEquals(null, other)) return false;
             if (ReferenceEquals(this, other)) return true;
-            return ByteCode.Equals(other.ByteCode);
+            return Inverted == other.Inverted && Equals(ByteCode, other.ByteCode);
         }
 
         public int Feed(CommandParser parser, bool not)
@@ -30,6 +31,7 @@ namespace IPTables.Net.Iptables.Modules.U32
             {
                 case OptionBytecode:
                     ByteCode = U32Expression.Parse(parser.GetNextArg());
+                    Inverted = not;
                     return 1;
             }
 
@@ -44,6 +46,7 @@ namespace IPTables.Net.Iptables.Modules.U32
 
             if (ByteCode != null)
             {
+                if (Inverted) sb.Append("! ");
                 sb.Append("--u32 ");
                 sb.Append(ShellHelper.EscapeArguments(ByteCode.ToString()));
             }
@@ -75,7 +78,7 @@ namespace IPTables.Net.Iptables.Modules.U32
 
         public override int GetHashCode()
         {
-            return ByteCode != null ? ByteCode.GetHashCode() : 0;
+            return HashCode.Combine(Inverted, ByteCode);
         }
     }
 }

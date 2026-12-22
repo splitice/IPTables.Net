@@ -1,93 +1,30 @@
-﻿using System;
 using IPTables.Net.Iptables;
 
-namespace IPTables.Net.Tests
+namespace IPTables.Net.Tests;
+
+public class SinglePolyfillTests
 {
-    public class SinglePolyfillTests
+    [Theory]
+    [InlineData("-A INPUT -m unknown --unknown")]
+    [InlineData("-A INPUT -m unknown --unknown -m unknown2")]
+    [InlineData("-A INPUT -m unknown --unknown -p tcp -d 1.1.1.1 -m tcp --dport 80")]
+    [InlineData("-A INPUT -m unknown --unknown --unknown-2 1111 -p tcp -d 1.1.1.1 -m tcp --dport 80")]
+    [InlineData("-A INPUT -m unknown --unknown --unknown-2 1111 -m unknown2 --unknown2 -p tcp -d 1.1.1.1 -m tcp --dport 80")]
+    public void UnknownExtensionsRoundTrip(string rule)
     {
-        [Fact]
-        public void TestPolyfillParse()
-        {
-            String rule = "-A INPUT -m unknown --unknown";
-            IpTablesChainSet chains = new IpTablesChainSet(4);
+        RuleParseAssert.RoundTrips(rule);
+    }
 
-            IpTablesRule irule = IpTablesRule.Parse(rule, null, chains, 4);
-
-            Assert.Equal(rule, irule.GetActionCommand());
-        }
-
-
-        [Fact]
-        public void TestPolyfillParseMultiple()
-        {
-            String rule = "-A INPUT -m unknown --unknown -m unknown2";
-            IpTablesChainSet chains = new IpTablesChainSet(4);
-
-            IpTablesRule irule = IpTablesRule.Parse(rule, null, chains, 4);
-
-            Assert.Equal(rule, irule.GetActionCommand());
-        }
-
-        [Fact]
-        public void TestPolyfillParseAdditionalOptionsAfter()
-        {
-            String rule = "-A INPUT -m unknown --unknown -p tcp -d 1.1.1.1 -m tcp --dport 80";
-            IpTablesChainSet chains = new IpTablesChainSet(4);
-
-            IpTablesRule irule = IpTablesRule.Parse(rule, null, chains, 4);
-
-            Assert.Equal(rule, irule.GetActionCommand());
-        }
-
-        [Fact]
-        public void TestPolyfillArgumentsComparison1()
-        {
-            String rule = "-A INPUT -m unknown --unknown --unknown-2 1111 -p tcp -d 1.1.1.1 -m tcp --dport 80";
-            IpTablesChainSet chains = new IpTablesChainSet(4);
-
-            Assert.True(IpTablesRule.Parse(rule, null, chains, 4).Compare(IpTablesRule.Parse(rule, null, chains, 4)));
-        }
-
-        [Fact]
-        public void TestPolyfillArgumentsComparison2()
-        {
-            String rule =
-                "-A INPUT -m unknown --unknown --unknown-2 1111 -m unknown2 --unknown2 -p tcp -d 1.1.1.1 -m tcp --dport 80";
-            IpTablesChainSet chains = new IpTablesChainSet(4);
-
-            Assert.True(IpTablesRule.Parse(rule, null, chains, 4).Compare(IpTablesRule.Parse(rule, null, chains, 4)));
-        }
-
-        [Fact]
-        public void TestPolyfillArgumentsComparison3()
-        {
-            String rule =
-                "-A INPUT -m unknown --unknown --unknown-2 1111 -m unknown2 --unknown2 -p tcp -d 1.1.1.1 -m tcp --dport 80";
-            String rule2 =
-                "-A INPUT -m unknown2 --unknown2 -m unknown --unknown --unknown-2 1111 -p tcp -d 1.1.1.1 -m tcp --dport 80";
-            IpTablesChainSet chains = new IpTablesChainSet(4);
-
-            Assert.True(IpTablesRule.Parse(rule, null, chains, 4).Compare(IpTablesRule.Parse(rule2, null, chains)));
-        }
-
-        [Fact]
-        public void TestPolyfillArgumentsComparison4()
-        {
-            String rule =
-                "-A INPUT -m unknown --unknown --unknown-2 \'this has spaces & a symbol\' -m unknown2 --unknown2 -p tcp -d 1.1.1.1 -m tcp --dport 80";
-            String rule2 =
-                "-A INPUT -m unknown2 --unknown2 -m unknown --unknown --unknown-2 \'this has spaces & a symbol\' -p tcp -d 1.1.1.1 -m tcp --dport 80";
-            IpTablesChainSet chains = new IpTablesChainSet(4);
-
-            Assert.True(IpTablesRule.Parse(rule, null, chains, 4).Compare(IpTablesRule.Parse(rule2, null, chains)));
-        }
-
-        private void TestPolyfillArgumentsComparison5()
-        {
-            String rule = "-A INPUT -m unknown --unknown \'6&0xFF=0x6&&0>>22&0x33@12&0xFFFF=12333\' -g TEST";
-            IpTablesChainSet chains = new IpTablesChainSet(4);
-
-            Assert.Equal(IpTablesRule.Parse(rule, null, chains, 4), IpTablesRule.Parse(rule, null, chains, 4));
-        }
+    [Theory]
+    [InlineData("1111")]
+    [InlineData("'this has spaces & a symbol'")]
+    public void OpaqueExtensionOrderIsPreservedInEquality(string argument)
+    {
+        var first = "-A INPUT -m unknown --unknown --unknown-2 " + argument + " -m unknown2 --unknown2 -p tcp -d 1.1.1.1 -m tcp --dport 80";
+        var second = "-A INPUT -m unknown2 --unknown2 -m unknown --unknown --unknown-2 " + argument + " -p tcp -d 1.1.1.1 -m tcp --dport 80";
+        var left = IpTablesRule.Parse(first, null, new IpTablesChainSet(4));
+        var right = IpTablesRule.Parse(second, null, new IpTablesChainSet(4));
+        Assert.False(left.Compare(right));
+        Assert.False(right.Compare(left));
     }
 }

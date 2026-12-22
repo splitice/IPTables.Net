@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
@@ -31,7 +31,7 @@ namespace IPTables.Net.Iptables.Modules.TcpMss
             switch (parser.GetCurrentArg())
             {
                 case OptionMss:
-                    var range = PortOrRange.Parse(parser.GetNextArg(), ':');
+                    var range = PortOrRange.Parse(parser.GetNextArg(), ':', nativeBaseZero: true, allowOpenBounds: true);
                     MssRange = new ValueOrNot<PortOrRange>(range, not);
                     return 1;
             }

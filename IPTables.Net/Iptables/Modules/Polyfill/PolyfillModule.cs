@@ -11,12 +11,20 @@ namespace IPTables.Net.Iptables.Modules.Polyfill
     [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicMethods | DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.NonPublicFields)]
     public class PolyfillModule : ModuleBase, IIpTablesModule, IEquatable<PolyfillModule>
     {
-        private readonly Dictionary<string, List<string>> _data = new Dictionary<string, List<string>>();
-        private readonly Dictionary<string, bool> _not = new Dictionary<string, bool>();
+        private Dictionary<string, List<string>> _data = new Dictionary<string, List<string>>();
+        private Dictionary<string, bool> _not = new Dictionary<string, bool>();
 
 
         public PolyfillModule(int version) : base(version)
         {
+        }
+
+        public override object Clone()
+        {
+            var clone = (PolyfillModule)MemberwiseClone();
+            clone._data = _data.ToDictionary(pair => pair.Key, pair => new List<string>(pair.Value));
+            clone._not = new Dictionary<string, bool>(_not);
+            return clone;
         }
 
         public bool Equals(PolyfillModule other)
@@ -25,7 +33,7 @@ namespace IPTables.Net.Iptables.Modules.Polyfill
             if (ReferenceEquals(this, other)) return true;
             if (_data.Count != other._data.Count || _data.Keys.Except(other._data.Keys).Any()) return false;
             return _not.All(thisPair => other._not[thisPair.Key] == thisPair.Value) && _data.All(thisPair =>
-                thisPair.Value.All((a) => other._data[thisPair.Key].Contains(a)));
+                thisPair.Value.SequenceEqual(other._data[thisPair.Key]));
         }
 
         public bool NeedsLoading => true;
@@ -39,7 +47,7 @@ namespace IPTables.Net.Iptables.Modules.Polyfill
             for (var i = 1; i <= parser.GetRemainingArgs(); i++)
             {
                 var arg = parser.GetNextArg(i);
-                if (arg[0] == '-') return i - 1;
+                if ((arg == "!" && !parser.IsLiteralArgument(i)) || (arg.Length != 0 && arg[0] == '-')) return i - 1;
                 _data[current].Add(arg);
             }
 
@@ -87,7 +95,14 @@ namespace IPTables.Net.Iptables.Modules.Polyfill
 
         public override int GetHashCode()
         {
-            return _data != null ? _data.GetHashCode() : 0;
+            var hash = 0;
+            foreach (var pair in _data)
+            {
+                var values = new HashCode();
+                foreach (var value in pair.Value) values.Add(value, StringComparer.Ordinal);
+                hash ^= HashCode.Combine(pair.Key, _not[pair.Key], values.ToHashCode());
+            }
+            return hash;
         }
     }
 }

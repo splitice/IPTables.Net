@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
@@ -25,7 +25,7 @@ namespace IPTables.Net.Iptables.Modules.Ttl
             switch (parser.GetCurrentArg())
             {
                 case OptionInc:
-                    Increment = uint.Parse(parser.GetNextArg());
+                    Increment = FlexibleUInt32.Parse(parser.GetNextArg());
                     return 1;
             }
 

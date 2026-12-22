@@ -1,5 +1,6 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 using IPTables.Net.Iptables.DataTypes;
 using IPTables.Net.Iptables.Helpers;
@@ -13,6 +14,7 @@ namespace IPTables.Net.Iptables.Modules.Statistic
         private const string OptionProbabilityLong = "--probability";
         private const string OptionEveryLong = "--every";
         private const string OptionPacketLong = "--packet";
+        private const double ProbabilityScale = 2147483648.0;
 
         public enum Modes
         {
@@ -26,8 +28,19 @@ namespace IPTables.Net.Iptables.Modules.Statistic
 
         public ValueOrNot<float> Probability
         {
-            get => new ValueOrNot<float>(Every.Value / 2147483648.0f, Every.Not);
-            set => Every = new ValueOrNot<uint>((uint) Math.Ceiling(value.Value * 2147483648), value.Not);
+            get => Every.Null ? default : new ValueOrNot<float>((float)(Every.Value / ProbabilityScale), Every.Not);
+            set
+            {
+                if (value.Null) { Every = default; return; }
+                SetProbability(value.Value, value.Not);
+            }
+        }
+
+        private void SetProbability(double value, bool not)
+        {
+            if (!double.IsFinite(value) || value < 0 || value > 1)
+                throw new ArgumentOutOfRangeException(nameof(value), "Probability must be between zero and one");
+            Every = new ValueOrNot<uint>((uint)Math.Round(value * ProbabilityScale, MidpointRounding.AwayFromZero), not);
         }
 
         public StatisticModule(int version)
@@ -43,13 +56,13 @@ namespace IPTables.Net.Iptables.Modules.Statistic
                     Mode = ParseMode(parser.GetNextArg());
                     return 1;
                 case OptionProbabilityLong:
-                    Probability = new ValueOrNot<float>(float.Parse(parser.GetNextArg()), not);
+                    SetProbability(FlexibleDouble.Parse(parser.GetNextArg()), not);
                     return 1;
                 case OptionPacketLong:
-                    Packet = uint.Parse(parser.GetNextArg());
+                    Packet = FlexibleUInt32.Parse(parser.GetNextArg());
                     return 1;
                 case OptionEveryLong:
-                    Every = new ValueOrNot<uint>(uint.Parse(parser.GetNextArg()), not);
+                    Every = new ValueOrNot<uint>(FlexibleUInt32.Parse(parser.GetNextArg()), not);
                     return 1;
             }
 
@@ -88,15 +101,23 @@ namespace IPTables.Net.Iptables.Modules.Statistic
         {
             var sb = new StringBuilder();
 
-            sb.Append(OptionModeLong + " " + OutputMode(Mode) + " ");
+            sb.Append(OptionModeLong + " " + OutputMode(Mode));
 
             switch (Mode)
             {
                 case Modes.Nth:
-                    sb.Append(Every.ToOption(OptionEveryLong) + " " + OptionPacketLong + " " + Packet);
+                    if (!Every.Null) sb.Append(" " + Every.ToOption(OptionEveryLong));
+                    sb.Append(" " + OptionPacketLong + " " + Packet);
                     break;
                 case Modes.Random:
-                    sb.Append(Probability.ToOption(OptionProbabilityLong));
+                    if (!Every.Null)
+                    {
+                        if (Every.Value > ProbabilityScale)
+                            throw new ArgumentOutOfRangeException(nameof(Every), "A random threshold cannot exceed 2^31");
+                        // Eleven decimal places preserve every native 31-bit probability bucket.
+                        sb.Append(" " + Every.ToOption(OptionProbabilityLong,
+                            (Every.Value / ProbabilityScale).ToString("0.###########", CultureInfo.InvariantCulture)));
+                    }
                     break;
             }
 

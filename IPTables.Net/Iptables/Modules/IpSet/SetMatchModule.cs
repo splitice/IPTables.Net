@@ -35,16 +35,16 @@ namespace IPTables.Net.Iptables.Modules.IpSet
         public bool ReturnNoMatch;
         public bool UpdateCounters = true;
         public bool UpdateSubCounters = true;
-        private int _packetsValue;
+        private ulong _packetsValue;
         public MatchMode PacketsMatch = MatchMode.None;
-        private int _bytesValue;
+        private ulong _bytesValue;
         public MatchMode BytesMatch = MatchMode.None;
 
         public SetMatchModule(int version) : base(version)
         {
         }
 
-        public int BytesValue
+        public ulong BytesValue
         {
             get => _bytesValue;
             set
@@ -54,7 +54,7 @@ namespace IPTables.Net.Iptables.Modules.IpSet
             }
         }
 
-        public int PacketsValue
+        public ulong PacketsValue
         {
             get => _packetsValue;
             set
@@ -94,27 +94,27 @@ namespace IPTables.Net.Iptables.Modules.IpSet
                     break;
                 case OptionPacketsEq:
                     PacketsMatch = not ? MatchMode.NotEqual : MatchMode.Equal;
-                    PacketsValue = int.Parse(parser.GetNextArg());
+                    PacketsValue = ulong.Parse(parser.GetNextArg());
                     return 1;
                 case OptionBytesEq:
                     BytesMatch = not ? MatchMode.NotEqual : MatchMode.Equal;
-                    BytesValue = int.Parse(parser.GetNextArg());
+                    BytesValue = ulong.Parse(parser.GetNextArg());
                     return 1;
                 case OptionPacketsLt:
                     PacketsMatch = MatchMode.Lt;
-                    PacketsValue = int.Parse(parser.GetNextArg());
+                    PacketsValue = ulong.Parse(parser.GetNextArg());
                     return 1;
                 case OptionBytesLt:
                     BytesMatch = MatchMode.Lt;
-                    BytesValue = int.Parse(parser.GetNextArg());
+                    BytesValue = ulong.Parse(parser.GetNextArg());
                     return 1;
                 case OptionPacketsGt:
                     PacketsMatch = MatchMode.Gt;
-                    PacketsValue = int.Parse(parser.GetNextArg());
+                    PacketsValue = ulong.Parse(parser.GetNextArg());
                     return 1;
                 case OptionBytesGt:
                     BytesMatch = MatchMode.Gt;
-                    BytesValue = int.Parse(parser.GetNextArg());
+                    BytesValue = ulong.Parse(parser.GetNextArg());
                     return 1;
             }
 
@@ -204,9 +204,9 @@ namespace IPTables.Net.Iptables.Modules.IpSet
                 hashCode = (hashCode * 397) ^ ReturnNoMatch.GetHashCode();
                 hashCode = (hashCode * 397) ^ UpdateCounters.GetHashCode();
                 hashCode = (hashCode * 397) ^ UpdateSubCounters.GetHashCode();
-                hashCode = (hashCode * 397) ^ _packetsValue;
+                hashCode = (hashCode * 397) ^ _packetsValue.GetHashCode();
                 hashCode = (hashCode * 397) ^ (int) PacketsMatch;
-                hashCode = (hashCode * 397) ^ _bytesValue;
+                hashCode = (hashCode * 397) ^ _bytesValue.GetHashCode();
                 hashCode = (hashCode * 397) ^ (int) BytesMatch;
                 return hashCode;
             }

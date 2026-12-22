@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
@@ -34,7 +34,7 @@ namespace IPTables.Net.Iptables.Modules.Recent
         public bool Rsource = true;
 
         public bool Rttl;
-        public int? Seconds = null;
+        public long? Seconds = null;
         public IPAddress Mask = IPAddress.Broadcast;
         private int _version;
 
@@ -75,7 +75,7 @@ namespace IPTables.Net.Iptables.Modules.Recent
                     Name = parser.GetNextArg();
                     return 1;
                 case OptionSetLong:
-                    Mode = new ValueOrNot<RecentMode>(RecentMode.Set);
+                    Mode = new ValueOrNot<RecentMode>(RecentMode.Set, not);
                     return 0;
                 case OptionRsourceLong:
                     Rsource = true;
@@ -84,22 +84,22 @@ namespace IPTables.Net.Iptables.Modules.Recent
                     Rdest = true;
                     return 0;
                 case OptionRcheckLong:
-                    Mode = new ValueOrNot<RecentMode>(RecentMode.Rcheck);
+                    Mode = new ValueOrNot<RecentMode>(RecentMode.Rcheck, not);
                     return 0;
                 case OptionUpdateLong:
-                    Mode = new ValueOrNot<RecentMode>(RecentMode.Update);
+                    Mode = new ValueOrNot<RecentMode>(RecentMode.Update, not);
                     return 0;
                 case OptionRemoveLong:
-                    Mode = new ValueOrNot<RecentMode>(RecentMode.Remove);
+                    Mode = new ValueOrNot<RecentMode>(RecentMode.Remove, not);
                     return 0;
                 case OptionSecondsLong:
-                    Seconds = int.Parse(parser.GetNextArg());
+                    Seconds = FlexibleUInt32.Parse(parser.GetNextArg());
                     return 1;
                 case OptionReapLong:
                     Reap = true;
                     return 0;
                 case OptionHitcountLong:
-                    HitCount = int.Parse(parser.GetNextArg());
+                    HitCount = checked((int)FlexibleUInt32.Parse(parser.GetNextArg()));
                     return 1;
                 case OptionRttlLong:
                     Rttl = true;
@@ -122,9 +122,6 @@ namespace IPTables.Net.Iptables.Modules.Recent
 
             if (!Mode.Null)
             {
-                if (sb.Length != 0)
-                    sb.Append(" ");
-
                 switch (Mode.Value)
                 {
                     case RecentMode.Set:

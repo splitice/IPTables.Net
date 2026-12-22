@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
 using IPTables.Net.Iptables.DataTypes;
@@ -29,7 +29,7 @@ namespace IPTables.Net.Iptables.Modules.Length
             switch (parser.GetCurrentArg())
             {
                 case OptionLengthLong:
-                    Length = new ValueOrNot<PortOrRange>(PortOrRange.Parse(parser.GetNextArg(), ':'), not);
+                    Length = new ValueOrNot<PortOrRange>(PortOrRange.Parse(parser.GetNextArg(), ':', nativeBaseZero: true, allowOpenBounds: true), not);
                     return 1;
             }
 

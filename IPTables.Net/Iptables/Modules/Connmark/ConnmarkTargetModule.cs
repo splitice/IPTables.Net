@@ -64,6 +64,7 @@ namespace IPTables.Net.Iptables.Modules.Connmark
 
         public void SetXMark(UInt32 value, UInt32 mask = unchecked((UInt32) 0xFFFFFFFF))
         {
+            _mode = Mode.SetMark;
             _value = new UInt32Masked(value, mask);
             _markProvided = true;
         }
@@ -85,6 +86,7 @@ namespace IPTables.Net.Iptables.Modules.Connmark
 
         public void SetMark(UInt32 value, UInt32 mask)
         {
+            _mode = Mode.SetMark;
             _value = new UInt32Masked(value, value | mask);
             _markProvided = true;
         }
@@ -93,8 +95,9 @@ namespace IPTables.Net.Iptables.Modules.Connmark
         {
             if (ReferenceEquals(null, other)) return false;
             if (ReferenceEquals(this, other)) return true;
-            return _markProvided == other._markProvided && _value.Equals(other._value) &&
-                   _nfMask == other._nfMask && _ctMask == other._ctMask && _mode == other._mode;
+            return _mode == other._mode && (_mode == Mode.SetMark
+                ? _markProvided == other._markProvided && _value.Equals(other._value)
+                : _nfMask == other._nfMask && _ctMask == other._ctMask);
         }
 
         public bool NeedsLoading => false;
@@ -213,14 +216,9 @@ namespace IPTables.Net.Iptables.Modules.Connmark
 
         public override int GetHashCode()
         {
-            unchecked
-            {
-                var hashCode = _value.GetHashCode();
-                hashCode = (hashCode * 397) ^ _ctMask;
-                hashCode = (hashCode * 397) ^ _nfMask;
-                hashCode = (hashCode * 397) ^ _mode.GetHashCode();
-                return hashCode;
-            }
+            return _mode == Mode.SetMark
+                ? HashCode.Combine(_mode, _markProvided, _value)
+                : HashCode.Combine(_mode, _ctMask, _nfMask);
         }
     }
 }

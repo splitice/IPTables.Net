@@ -26,12 +26,16 @@ namespace IPTables.Net.Iptables
         {
             public virtual bool Equals(IpTablesRule x, IpTablesRule y)
             {
-                return x.Compare(y);
+                return ReferenceEquals(x, y) || x != null && x.Compare(y);
             }
 
             public int GetHashCode(IpTablesRule obj)
             {
-                throw new NotImplementedException();
+                if (obj == null) return 0;
+                var moduleHash = 0;
+                foreach (var module in obj._moduleData)
+                    moduleHash ^= HashCode.Combine(module.Key, module.Value);
+                return HashCode.Combine(obj.Chain, obj.ModuleCount, moduleHash);
             }
         }
 
@@ -45,11 +49,16 @@ namespace IPTables.Net.Iptables
             public override bool Equals(IpTablesRule x, IpTablesRule y)
             {
                 var ret = base.Equals(x, y);
-                if (!ret)
+                if (!ret && x != null && y != null && x.Chain != null && y.Chain != null)
                 {
                     var diff = x._moduleData.DictionaryDiffering(y.ModuleDataInternal);
                     Console.WriteLine("1: {0}\r\n2: {1}\r\nDifference: {2}", x.GetActionCommand(), y.GetActionCommand(),
                         diff);
+                    if (diff == null)
+                    {
+                        Console.WriteLine("Chain context or match order differs");
+                        return false;
+                    }
 
                     IIpTablesModule xModule;
                     if (!x._moduleData.TryGetValue(diff, out xModule))
@@ -79,7 +88,7 @@ namespace IPTables.Net.Iptables
                         {
                             var xValue = Dynamic.InvokeGet(xModule, memberName);
                             var yValue = Dynamic.InvokeGet(yModule, memberName);
-                            if (!xValue.Equals(yValue))
+                            if (!object.Equals(xValue, yValue))
                             {
                                 found = true;
                                 Console.WriteLine("{0} did not match", memberName);
@@ -99,7 +108,7 @@ namespace IPTables.Net.Iptables
         /// <summary>
         /// Data stored for each IPTables module / extension (including "core")
         /// </summary>
-        private IPTables.Net.Supporting.OrderedDictionary<string, IIpTablesModule> _moduleData =
+        private readonly IPTables.Net.Supporting.OrderedDictionary<string, IIpTablesModule> _moduleData =
             new IPTables.Net.Supporting.OrderedDictionary<string, IIpTablesModule>();
 
         /// <summary>
@@ -140,19 +149,12 @@ namespace IPTables.Net.Iptables
         {
             _system = rule.System;
             Chain = rule.Chain;
-            _moduleData = rule.ModuleDataInternal;
+            foreach (var module in rule._moduleData)
+                _moduleData.Add(module.Key, (IIpTablesModule)module.Value.Clone());
             _counters = rule.Counters;
         }
 
         #endregion
-
-        private void Cow()
-        {
-            var moduleData = _moduleData;
-            _moduleData = new IPTables.Net.Supporting.OrderedDictionary<string, IIpTablesModule>(moduleData.Count);
-
-            foreach (var module in moduleData) _moduleData.Add(module.Key, module.Value.Clone() as IIpTablesModule);
-        }
 
         #region Properties
 
@@ -198,6 +200,7 @@ namespace IPTables.Net.Iptables
 
         #region Methods
 
+        /// <summary>Copies module state and counters while retaining the system and chain.</summary>
         public IpTablesRule ShallowClone()
         {
             return new IpTablesRule(this);
@@ -205,6 +208,9 @@ namespace IPTables.Net.Iptables
 
         internal IpTablesRule CopyToChain(IpTablesChain chain)
         {
+            ArgumentNullException.ThrowIfNull(chain);
+            if (Chain == null || IpVersion != chain.IpVersion)
+                throw new ArgumentException("Rule address family does not match the destination chain", nameof(chain));
             var copy = new IpTablesRule(chain.System, chain) { Counters = Counters };
             foreach (var module in _moduleData)
                 copy._moduleData.Add(module.Key, (IIpTablesModule)module.Value.Clone());
@@ -301,7 +307,10 @@ namespace IPTables.Net.Iptables
 
         public void ReplaceRule(IpTablesRule with)
         {
-            using (var client = _system.GetTableAdapter(with.IpVersion))
+            ArgumentNullException.ThrowIfNull(with);
+            if (with.Chain == null || with.IpVersion != IpVersion)
+                throw new ArgumentException("Replacement address family does not match the chain", nameof(with));
+            using (var client = _system.GetTableAdapter(IpVersion))
             {
                 ReplaceRule(client, with);
             }
@@ -358,17 +367,18 @@ namespace IPTables.Net.Iptables
             bool createChain = false)
         {
             if (version == -1) version = IpVersion;
+            if (version != IpVersion || chains != null && chains.IpVersion != IpVersion)
+                throw new ArgumentException("Appended options must use the rule's address family");
 
-            Cow();
-            var arguments = ArgumentHelper.SplitArguments(rule);
+            var arguments = ArgumentHelper.SplitArguments(rule, out var literalArguments);
             var count = arguments.Length;
 
             try
             {
-                var command = new IpTablesCommand(Chain.Name, Chain.Table, IpTablesCommandType.Add);
+                var command = new IpTablesCommand(null, Chain.Table, IpTablesCommandType.Add);
                 command.Rule = this;
                 command.Table = Chain.Table;
-                var parser = new CommandParser(arguments, command, chains, version);
+                var parser = new CommandParser(arguments, command, chains, version, false, literalArguments);
 
                 //Parse the extra options
                 var not = false;
@@ -385,8 +395,9 @@ namespace IPTables.Net.Iptables
                 }
 
                 //Only replace the chain if a new one has been supplied
-                if (chains != null && parser.ChainName != null)
+                if (chains != null && (parser.ChainName != null || command.Table != Chain.Table))
                 {
+                    command.ChainName ??= Chain.Name;
                     var chain = parser.GetChainFromSet();
                     if (chain == null)
                     {
@@ -397,6 +408,8 @@ namespace IPTables.Net.Iptables
                         chain = parser.GetNewChain(_system, version);
                     }
 
+                    if (!ReferenceEquals(chain.System, _system))
+                        throw new IpTablesNetException("Cannot retarget an existing rule to a different system");
                     Chain = chain;
                 }
             }
@@ -442,6 +455,7 @@ namespace IPTables.Net.Iptables
 
             Debug.Assert(chain.IpVersion == version,
                 string.Format("Chain version {0} should match {1}", chain.IpVersion, version));
+            if (!ReferenceEquals(ipCmd.Rule.System, chain.System)) return ipCmd.Rule.CopyToChain(chain);
             ipCmd.Rule.Chain = chain;
 
             return ipCmd.Rule;
@@ -455,7 +469,6 @@ namespace IPTables.Net.Iptables
         /// <returns></returns>
         public T GetModule<T>(string moduleName) where T : class, IIpTablesModule
         {
-            Cow();
             if (!_moduleData.ContainsKey(moduleName)) return null;
             return _moduleData[moduleName] as T;
         }
@@ -483,7 +496,6 @@ namespace IPTables.Net.Iptables
         /// <returns></returns>
         public T GetModuleOrLoad<T>(string moduleName, int index = -1) where T : class, IIpTablesModule
         {
-            Cow();
             IIpTablesModule module;
             if (!_moduleData.TryGetValue(moduleName, out module))
             {
@@ -517,8 +529,8 @@ namespace IPTables.Net.Iptables
             if (Chain == null) throw new IpTablesNetException("Unknown Chain");
             var idx = Chain.Rules.IndexOf(this);
             if (idx == -1) throw new IpTablesNetException("Could not find rule to replace");
-            var replacement = withRule.ShallowClone();
-            replacement.Chain = Chain;
+            ArgumentNullException.ThrowIfNull(withRule);
+            var replacement = withRule.CopyToChain(Chain);
             Chain.Rules[idx] = replacement;
             try { client.ReplaceRule(replacement); }
             catch { Chain.Rules[idx] = this; throw; }
@@ -533,7 +545,11 @@ namespace IPTables.Net.Iptables
 
         public bool Compare(IpTablesRule y)
         {
-            if (!Chain.Equals(y.Chain)) return false;
+            if (y == null || !Equals(Chain, y.Chain)) return false;
+            // xt match evaluation order can change stateful behavior even when module values agree.
+            var matches = _moduleData.Where(module => module.Value.NeedsLoading && module.Key != "comment").Select(module => module.Key);
+            var otherMatches = y._moduleData.Where(module => module.Value.NeedsLoading && module.Key != "comment").Select(module => module.Key);
+            if (!matches.SequenceEqual(otherMatches)) return false;
 
             var diff = _moduleData.DictionaryDiffering(y.ModuleDataInternal);
             return diff == default;

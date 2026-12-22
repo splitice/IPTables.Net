@@ -364,13 +364,15 @@ namespace IPTables.Net.Tests
                 "add test 8.8.8.8"
             }, iptables);
 
-            systemFactory.TestSync(rulesNew, new List<string>
+            systemFactory.TestSync(rulesNew);
+            var stagingName = systemFactory.Commands[0].Value.Split(' ')[1];
+            Assert.Equal(new List<string>
             {
-                "create test_S hash:net family inet hashsize 2048 maxelem 65536",
-                "swap test_S test",
-                "destroy test_S",
-                "add test 8.8.8.8"
-            });
+                $"create {stagingName} hash:net family inet hashsize 2048 maxelem 65536",
+                $"add {stagingName} 8.8.8.8",
+                $"swap {stagingName} test",
+                $"destroy {stagingName}"
+            }, systemFactory.Commands.Select(command => command.Value).ToList());
         }
 
         [Fact]

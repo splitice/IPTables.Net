@@ -11,7 +11,10 @@ namespace IPTables.Net.Iptables.U32
 
         public U32Expression(List<IU32Statement> statements)
         {
-            _statements = statements;
+            ArgumentNullException.ThrowIfNull(statements);
+            if (statements.Count == 0 || statements.Any(statement => statement == null))
+                throw new ArgumentException("A U32 expression must contain complete tests", nameof(statements));
+            _statements = new List<IU32Statement>(statements);
         }
 
         public override string ToString()
@@ -21,19 +24,27 @@ namespace IPTables.Net.Iptables.U32
 
         public static U32Expression Parse(string strExpr)
         {
-            strExpr = strExpr.Replace(" ", "");
+            ArgumentNullException.ThrowIfNull(strExpr);
+            strExpr = new string(strExpr.Where(c => !char.IsWhiteSpace(c)).ToArray());
+            if (strExpr.Length == 0) throw new FormatException("Missing U32 expression");
             var statements = new List<IU32Statement>();
+            statements.Add(U32TestStatement.Parse(ref strExpr));
             while (strExpr.Length != 0)
-                if (strExpr[0] == '&' && strExpr[1] == '&')
-                    statements.Add(U32AndTestStatement.Parse(ref strExpr));
-                else
-                    statements.Add(U32TestStatement.Parse(ref strExpr));
+            {
+                if (!strExpr.StartsWith("&&", StringComparison.Ordinal))
+                    throw new FormatException("Expected && between U32 tests");
+                var previousLength = strExpr.Length;
+                var statement = U32AndTestStatement.Parse(ref strExpr);
+                if (statement == null || strExpr.Length >= previousLength)
+                    throw new FormatException("Incomplete U32 test");
+                statements.Add(statement);
+            }
             return new U32Expression(statements);
         }
 
         public bool Equals(U32Expression other)
         {
-            return _statements.SequenceEqual(other._statements);
+            return other != null && _statements.SequenceEqual(other._statements);
         }
 
         public override bool Equals(object obj)
@@ -46,7 +57,9 @@ namespace IPTables.Net.Iptables.U32
 
         public override int GetHashCode()
         {
-            return _statements != null ? _statements.GetHashCode() : 0;
+            var hash = new HashCode();
+            foreach (var statement in _statements) hash.Add(statement);
+            return hash.ToHashCode();
         }
     }
 }

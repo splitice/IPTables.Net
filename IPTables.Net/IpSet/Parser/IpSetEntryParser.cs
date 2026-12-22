@@ -39,18 +39,16 @@ namespace IPTables.Net.IpSet.Parser
             var optionComponents = value.Split(new char[] {','});
             if (optionComponents.Length != typeComponents.Length) throw new IpTablesNetException("Invalid entry tuple arity");
 
+            var addressSlot = 0;
             for (var i = 0; i < optionComponents.Length; i++)
                 switch (typeComponents[i])
                 {
                     case "ip":
-                        if (entry.Cidr.Prefix == 0) entry.Cidr = IpCidr.Parse(optionComponents[i]);
-                        else entry.Cidr2 = IpCidr.Parse(optionComponents[i]);
-                        break;
                     case "net":
-                        entry.Cidr = IpCidr.Parse(optionComponents[i]);
-                        var network = entry.Cidr.GetIPNetwork();
-                        if (!Equals(network.Network, entry.Cidr.Address))
-                            entry.Cidr = new IpCidr(network.Network, entry.Cidr.Prefix);
+                        var address = IpCidr.Parse(optionComponents[i]);
+                        address = IpCidr.NewRebase(address.Address, address.Prefix);
+                        if (addressSlot++ == 0) entry.Cidr = address;
+                        else entry.Cidr2 = address;
                         break;
                     case "flag":
                     case "port":
@@ -59,11 +57,12 @@ namespace IPTables.Net.IpSet.Parser
                         {
                             entry.Port = ushort.Parse(s[0]);
                         }
-                        else
+                        else if (s.Length == 2)
                         {
                             entry.Protocol = s[0].ToLowerInvariant();
                             entry.Port = ushort.Parse(s[1]);
                         }
+                        else throw new IpTablesNetException("Invalid protocol/port tuple");
 
                         break;
                     case "mac":

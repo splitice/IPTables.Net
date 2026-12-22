@@ -47,7 +47,7 @@ namespace IPTables.Net.Tests
         [Fact]
         public void TestByte1()
         {
-            String rule = "-A ABC -m hashlimit --hashlimit-name aaaaaaaaaaaaaaaaaaaaaa --hashlimit-above 5kb/second --hashlimit-burst 500 --hashlimit-mode dstip,dstport --hashlimit-srcmask 32 --hashlimit-dstmask 32 --hashlimit-htable-size 65000 --hashlimit-htable-max 30000 --hashlimit-htable-expire 6 --hashlimit-htable-gcinterval 600 -j AVS";
+            String rule = "-A ABC -m hashlimit --hashlimit-name aaaaaaaaaaaaaaaaaaaaaa --hashlimit-above 5kb/second --hashlimit-burst 10kb --hashlimit-mode dstip,dstport --hashlimit-srcmask 32 --hashlimit-dstmask 32 --hashlimit-htable-size 65000 --hashlimit-htable-max 30000 --hashlimit-htable-expire 6 --hashlimit-htable-gcinterval 600 -j AVS";
             IpTablesChainSet chains = new IpTablesChainSet(4);
 
             Assert.True(IpTablesRule.Parse(rule, null, chains, 4).Compare(IpTablesRule.Parse(rule, null, chains, 4)));
@@ -96,7 +96,7 @@ namespace IPTables.Net.Tests
             var r1 = IpTablesRule.Parse(rule, null, chains, 4);
             var outputRule = r1.GetActionCommand();
             Assert.True(outputRule.Contains(" 96b/s"), r1.GetActionCommand());
-            Assert.True(outputRule.Contains(" 192b "), r1.GetActionCommand());
+            Assert.True(outputRule.Contains(" 288b "), r1.GetActionCommand());
         }
 
 

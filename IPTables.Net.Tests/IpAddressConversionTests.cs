@@ -35,8 +35,8 @@ public class IpAddressConversionTests
 
     [Theory]
     [InlineData(4, "inet")]
-    [InlineData(6, "inet6")]
-    public void DestinationPortSetInheritsTheRuleFamily(int version, string family)
+    [InlineData(6, "inet")]
+    public void DestinationPortSetIsIndependentOfTheRuleFamily(int version, string family)
     {
         var system = new IpTablesSystem(new ScriptedSystem(), new RecordingAdapter());
         var sets = new IpSetSets(system);

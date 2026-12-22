@@ -43,7 +43,7 @@ namespace IPTables.Net.Iptables.DataTypes
 
         public override int GetHashCode()
         {
-            return _states != null ? _states.GetHashCode() : 0;
+            return _states.Aggregate(0, (hash, state) => hash ^ state.GetHashCode());
         }
     }
 }

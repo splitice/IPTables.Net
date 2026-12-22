@@ -32,8 +32,8 @@ namespace IPTables.Net.Tests
 
             Assert.Equal(1, rules.Chains.Count());
             Assert.Equal(2, rules.Chains.First().Rules.Count);
-            Assert.Equal("-A INPUT -s 8.1.1.1 -j ACCEPT -m comment --comment '_|uXTlO5H/5x9hJe9WK1hw|1' -m multiport --sports 1:2", rules.Chains.First().Rules.First().GetActionCommand());
-            Assert.Equal("-A INPUT -s 8.1.1.2 -j ACCEPT -m comment --comment '_|s5FXv5bN+84QgKZzjZ3Q|1' -m multiport --sports 3", rules.Chains.First().Rules.Skip(1).First().GetActionCommand());
+            Assert.Equal("-A INPUT -s 8.1.1.1 -j ACCEPT -m multiport --sports 1:2 -m comment --comment '_|uXTlO5H/5x9hJe9WK1hw|1'", rules.Chains.First().Rules.First().GetActionCommand());
+            Assert.Equal("-A INPUT -s 8.1.1.2 -j ACCEPT -m multiport --sports 3 -m comment --comment '_|s5FXv5bN+84QgKZzjZ3Q|1'", rules.Chains.First().Rules.Skip(1).First().GetActionCommand());
         }
 
         [Fact]
@@ -73,7 +73,7 @@ namespace IPTables.Net.Tests
             Assert.Equal("-A INPUT -s 8.1.1.1 -j uXTlO5H/5x9hJe9WK1hw -m comment --comment '_|MA|INPUT_8.1.1.1'", 
                 rules.Chains.GetChainOrDefault("INPUT", "filter").Rules.First().GetActionCommand());
 
-            Assert.Equal("-A uXTlO5H/5x9hJe9WK1hw -j ACCEPT -m comment --comment '_|uXTlO5H/5x9hJe9WK1hw|1' -m multiport --sports 10,20,30,40,50,60,70,80,90,100,110,120,130,140,150",
+            Assert.Equal("-A uXTlO5H/5x9hJe9WK1hw -s 8.1.1.1 -j ACCEPT -m multiport --sports 10,20,30,40,50,60,70,80,90,100,110,120,130,140,150 -m comment --comment '_|uXTlO5H/5x9hJe9WK1hw|1'",
                 rules.Chains.GetChainOrDefault("uXTlO5H/5x9hJe9WK1hw", "filter").Rules.First().GetActionCommand());
         }
 

@@ -19,7 +19,7 @@ namespace IPTables.Net.IpSet
         private int _port;
         private string _mac;
         private IpSetSet _set;
-        private int _timeout;
+        private int? _timeout;
 
         #endregion
 
@@ -55,9 +55,11 @@ namespace IPTables.Net.IpSet
 
         public int Timeout
         {
-            get => _timeout;
-            set => _timeout = value;
+            get => _timeout ?? 0;
+            set => _timeout = value >= 0 ? value : throw new ArgumentOutOfRangeException(nameof(value));
         }
+
+        public bool HasTimeout => _timeout.HasValue;
 
         #endregion
 
@@ -98,7 +100,7 @@ namespace IPTables.Net.IpSet
 
         protected bool Equals(IpSetEntry other)
         {
-            return _set.Equals(other.Set) && KeyEquals(other) && other.Timeout == _timeout;
+            return _set.Equals(other.Set) && KeyEquals(other) && other._timeout == _timeout;
         }
 
         public override bool Equals(object obj)
@@ -156,10 +158,16 @@ namespace IPTables.Net.IpSet
             return _protocol == other._protocol;
         }
 
+        internal IpSetEntry CopyToSet(IpSetSet set) => new IpSetEntry(set,
+            Cidr.Address == null ? Cidr : IpCidr.NewRebase(Cidr.Address, Cidr.Prefix), Protocol, Port, Mac)
+        {
+            Cidr2 = Cidr2.Address == null ? Cidr2 : IpCidr.NewRebase(Cidr2.Address, Cidr2.Prefix), _timeout = _timeout
+        };
+
         public string GetFullCommand(string command = "add")
         {
             var ret = $"{command} {Set.Name} {GetKeyCommand()}";
-            if (_timeout != 0) ret += " timeout " + _timeout;
+            if (command == "add" && _timeout.HasValue) ret += " timeout " + _timeout;
 
             return ret;
         }

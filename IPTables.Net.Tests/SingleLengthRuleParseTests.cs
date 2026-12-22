@@ -1,46 +1,15 @@
-﻿using System;
-using IPTables.Net.Iptables;
+namespace IPTables.Net.Tests;
 
-namespace IPTables.Net.Tests
+public class SingleLengthRuleParseTests
 {
-    public class SingleLengthRuleParseTests
+    [Theory]
+    [InlineData("10")]
+    [InlineData("10:100")]
+    [InlineData("0")]
+    [InlineData("0:65535")]
+    public void LengthsRoundTripWithAndWithoutInversion(string length)
     {
-        [Fact]
-        public void TestLengthRange()
-        {
-            String rule = "-A INPUT -m length --length 10:100 -j ACCEPT";
-            IpTablesChainSet chains = new IpTablesChainSet(4);
-
-            IpTablesRule irule = IpTablesRule.Parse(rule, null, chains, 4);
-
-            Assert.Equal(rule, irule.GetActionCommand());
-        }
-        [Fact]
-        public void TestNotLengthRange()
-        {
-            String rule = "-A INPUT -m length ! --length 10:100 -j ACCEPT";
-            IpTablesChainSet chains = new IpTablesChainSet(4);
-
-            IpTablesRule irule = IpTablesRule.Parse(rule, null, chains, 4);
-
-            Assert.Equal(rule, irule.GetActionCommand());
-        }
-
-        [Fact]
-        public void TestNotLength()
-        {
-            String rule = "-A INPUT -m length ! --length 10 -j ACCEPT";
-            IpTablesChainSet chains = new IpTablesChainSet(4);
-
-            IpTablesRule irule = IpTablesRule.Parse(rule, null, chains, 4);
-
-            Assert.Equal(rule, irule.GetActionCommand());
-        }
-
-        [Fact]
-        public void TestLengthRoundTrip()
-        {
-            RuleParseAssert.RoundTrips("-A INPUT -m length --length 10 -j ACCEPT");
-        }
+        foreach (var invert in new[] { "", "! " })
+            RuleParseAssert.RoundTrips($"-A INPUT -m length {invert}--length {length} -j ACCEPT");
     }
 }

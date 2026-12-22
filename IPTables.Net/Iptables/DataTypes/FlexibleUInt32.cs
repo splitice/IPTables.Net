@@ -7,10 +7,7 @@ namespace IPTables.Net.Iptables.DataTypes
     {
         public static uint Parse(string number)
         {
-            if (number.Length > 2 && number.Substring(0, 2) == "0x")
-                return uint.Parse(number.Substring(2), NumberStyles.HexNumber);
-
-            return uint.Parse(number);
+            return checked((uint)FlexibleUInt64.Parse(number));
         }
     }
 }

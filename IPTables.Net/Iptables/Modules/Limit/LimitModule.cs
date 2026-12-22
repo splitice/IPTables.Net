@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
@@ -73,7 +73,9 @@ namespace IPTables.Net.Iptables.Modules.Limit
 
         private static uint ComparablyReduce(uint a, LimitUnit unit)
         {
-            a = LimitScale / (a * LimitScaleFactor(unit));
+            var factor = LimitScaleFactor(unit);
+            if (a == 0 || factor == 0) throw new ArgumentOutOfRangeException(nameof(a), "Rate and unit must be positive");
+            a = (uint)((ulong)LimitScale * factor / a);
             const uint MaxCpj = 0xFFFFFFFF / (Hz * 60 * 60 * 24);
             var cpj = POW2_BELOW32(MaxCpj);
 
@@ -92,13 +94,13 @@ namespace IPTables.Net.Iptables.Modules.Limit
                 case OptionLimit:
                     var s = parser.GetNextArg().Split(new[] {'/'});
                     LimitRate = int.Parse(s[0]);
-                    if (s.Length == 2)
-                        Unit = GetUnit(s[1]);
-                    else if (s.Length > 2) throw new IpTablesNetException("Invalid limit format");
+                    if (LimitRate <= 0) throw new IpTablesNetException("Rate must be positive");
+                    if (s.Length > 2) throw new IpTablesNetException("Invalid limit format");
+                    Unit = s.Length == 2 ? GetUnit(s[1]) : LimitUnit.Hour;
                     return 1;
 
                 case OptionLimitBurst:
-                    Burst = int.Parse(parser.GetNextArg());
+                    Burst = checked((int)FlexibleUInt32.Parse(parser.GetNextArg()));
                     return 1;
             }
 
@@ -203,7 +205,7 @@ namespace IPTables.Net.Iptables.Modules.Limit
         {
             unchecked
             {
-                var hashCode = LimitRate;
+                var hashCode = (int)ComparablyReduce((uint)LimitRate, Unit);
                 hashCode = (hashCode * 397) ^ (int) Unit;
                 hashCode = (hashCode * 397) ^ Burst;
                 return hashCode;

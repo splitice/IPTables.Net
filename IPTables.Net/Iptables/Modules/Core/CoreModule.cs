@@ -136,8 +136,8 @@ namespace IPTables.Net.Iptables.Modules.Core
                 case OptionSetCountersShort:
                     SetCounters =
                         new ValueOrNot<CounterPacketsAndBytes>(
-                            new CounterPacketsAndBytes(uint.Parse(parser.GetNextArg(1)),
-                                uint.Parse(parser.GetNextArg(2))), not);
+                            new CounterPacketsAndBytes(ulong.Parse(parser.GetNextArg(1)),
+                                ulong.Parse(parser.GetNextArg(2))), not);
                     return 2;
             }
 
@@ -150,8 +150,6 @@ namespace IPTables.Net.Iptables.Modules.Core
 
             if (!Protocol.Null)
             {
-                if (sb.Length != 0)
-                    sb.Append(" ");
                 sb.Append(Protocol.ToOption(OptionProtocolShort));
             }
 

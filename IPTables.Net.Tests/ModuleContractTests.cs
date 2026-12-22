@@ -22,6 +22,22 @@ public class ModuleContractTests
 
     [Theory]
     [MemberData(nameof(BuiltIns))]
+    public void UnrecognizedOptionsAreNotConsumedOrStored(string name, bool target)
+    {
+        var module = ModuleRegistry.Instance.GetModule(name, 4, target).Activator(4);
+        if (module is U32Module u32)
+            u32.ByteCode = U32Expression.Parse("0&0xff=6");
+        var before = Assert.IsAssignableFrom<IIpTablesModule>(module.Clone());
+        var parser = new CommandParser(new[] { "--unknown-option", "value" },
+            new IpTablesCommand(null, "filter"), new IpTablesChainSet(4), 4);
+
+        Assert.Equal(0, module.Feed(parser, false));
+        Assert.Equal(0, module.Feed(parser, true));
+        Assert.Equal(before, module);
+    }
+
+    [Theory]
+    [MemberData(nameof(BuiltIns))]
     [InlineData("vendor-match", false)]
     public void CloningPreservesModuleIdentityForRuleComparison(string name, bool target)
     {

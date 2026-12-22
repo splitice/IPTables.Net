@@ -50,6 +50,7 @@ jobs:
       run: |
         ./scripts/tests/test-runner.sh
         python3 scripts/tests/test-native-results.py
+        ./scripts/tests/test-commandline.sh
 
     - name: Managed tests
       run: ./test.sh --fast
@@ -58,6 +59,9 @@ jobs:
       run: |
         mkdir -p artifacts
         ./test.sh --full --iptables-backend legacy --logger "trx;LogFileName=$PWD/artifacts/stable.trx"
+
+    - name: Native conntrack parser tests
+      run: SANITIZE=1 ./scripts/tests/test-conntrack.sh
 
     - name: Require native coverage and report skips
       if: always()

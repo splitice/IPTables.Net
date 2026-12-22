@@ -114,6 +114,11 @@ namespace IPTables.Net.Iptables.DataTypes
                     return octetResult;
             }
 
+            if (Address.AddressFamily == AddressFamily.InterNetworkV6)
+            {
+                var scope = Address.ScopeId.CompareTo(other.Address.ScopeId);
+                if (scope != 0) return scope;
+            }
             return Prefix.CompareTo(other.Prefix);
         }
 
