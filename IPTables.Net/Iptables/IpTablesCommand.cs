@@ -65,16 +65,18 @@ namespace IPTables.Net.Iptables
         }
 
         public static IpTablesCommand Parse(string rule, IpTablesSystem system, IpTablesChainSet chains,
-            int version = 4, string defaultTable = "filter")
+            int version = -1, string defaultTable = "filter")
         {
             CommandParser parser;
             return Parse(rule, system, chains, out parser, version, defaultTable);
         }
 
         internal static IpTablesCommand Parse(string rule, IpTablesSystem system, IpTablesChainSet chains,
-            out CommandParser parserOut, int version = 4, string defaultTable = "filter")
+            out CommandParser parserOut, int version = -1, string defaultTable = "filter")
         {
-            Debug.Assert(chains.IpVersion == version);
+            if (version == -1) version = chains?.IpVersion ?? 4;
+            if (chains != null && chains.IpVersion != version)
+                throw new ArgumentException("Parser address family does not match the chain set", nameof(version));
             string[] arguments;
             bool[] literalArguments;
             try { arguments = ArgumentHelper.SplitArguments(rule, out literalArguments); }

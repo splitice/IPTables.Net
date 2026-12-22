@@ -88,6 +88,8 @@ namespace IPTables.Net.Iptables
 
         public void AddChain(IpTablesChain chain)
         {
+            ArgumentNullException.ThrowIfNull(chain);
+            if (chain.IpVersion != IpVersion) throw new ArgumentException("Chain address family does not match the chain set", nameof(chain));
             if (HasChain(chain)) throw new IpTablesNetException(String.Format("ChainSet already contains {0} chain", chain.Name));
 
             _chains.Add(chain);
@@ -113,6 +115,8 @@ namespace IPTables.Net.Iptables
 
         public IpTablesChain GetChainOrAdd(IpTablesChain chain)
         {
+            ArgumentNullException.ThrowIfNull(chain);
+            if (chain.IpVersion != IpVersion) throw new ArgumentException("Chain address family does not match the chain set", nameof(chain));
             var chainFound = GetChainOrDefault(((IpTablesChain) chain).Name, ((IpTablesChain) chain).Table);
 
             if (chainFound == null)

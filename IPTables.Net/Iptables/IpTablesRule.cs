@@ -199,6 +199,9 @@ namespace IPTables.Net.Iptables
 
         internal IpTablesRule CopyToChain(IpTablesChain chain)
         {
+            ArgumentNullException.ThrowIfNull(chain);
+            if (Chain == null || IpVersion != chain.IpVersion)
+                throw new ArgumentException("Rule address family does not match the destination chain", nameof(chain));
             var copy = new IpTablesRule(chain.System, chain) { Counters = Counters };
             foreach (var module in _moduleData)
                 copy._moduleData.Add(module.Key, (IIpTablesModule)module.Value.Clone());
@@ -295,7 +298,10 @@ namespace IPTables.Net.Iptables
 
         public void ReplaceRule(IpTablesRule with)
         {
-            using (var client = _system.GetTableAdapter(with.IpVersion))
+            ArgumentNullException.ThrowIfNull(with);
+            if (with.Chain == null || with.IpVersion != IpVersion)
+                throw new ArgumentException("Replacement address family does not match the chain", nameof(with));
+            using (var client = _system.GetTableAdapter(IpVersion))
             {
                 ReplaceRule(client, with);
             }
@@ -352,13 +358,15 @@ namespace IPTables.Net.Iptables
             bool createChain = false)
         {
             if (version == -1) version = IpVersion;
+            if (version != IpVersion || chains != null && chains.IpVersion != IpVersion)
+                throw new ArgumentException("Appended options must use the rule's address family");
 
             var arguments = ArgumentHelper.SplitArguments(rule, out var literalArguments);
             var count = arguments.Length;
 
             try
             {
-                var command = new IpTablesCommand(Chain.Name, Chain.Table, IpTablesCommandType.Add);
+                var command = new IpTablesCommand(null, Chain.Table, IpTablesCommandType.Add);
                 command.Rule = this;
                 command.Table = Chain.Table;
                 var parser = new CommandParser(arguments, command, chains, version, false, literalArguments);
@@ -378,8 +386,9 @@ namespace IPTables.Net.Iptables
                 }
 
                 //Only replace the chain if a new one has been supplied
-                if (chains != null && parser.ChainName != null)
+                if (chains != null && (parser.ChainName != null || command.Table != Chain.Table))
                 {
+                    command.ChainName ??= Chain.Name;
                     var chain = parser.GetChainFromSet();
                     if (chain == null)
                     {
@@ -390,6 +399,8 @@ namespace IPTables.Net.Iptables
                         chain = parser.GetNewChain(_system, version);
                     }
 
+                    if (!ReferenceEquals(chain.System, _system))
+                        throw new IpTablesNetException("Cannot retarget an existing rule to a different system");
                     Chain = chain;
                 }
             }
@@ -435,6 +446,7 @@ namespace IPTables.Net.Iptables
 
             Debug.Assert(chain.IpVersion == version,
                 string.Format("Chain version {0} should match {1}", chain.IpVersion, version));
+            if (!ReferenceEquals(ipCmd.Rule.System, chain.System)) return ipCmd.Rule.CopyToChain(chain);
             ipCmd.Rule.Chain = chain;
 
             return ipCmd.Rule;
@@ -508,8 +520,8 @@ namespace IPTables.Net.Iptables
             if (Chain == null) throw new IpTablesNetException("Unknown Chain");
             var idx = Chain.Rules.IndexOf(this);
             if (idx == -1) throw new IpTablesNetException("Could not find rule to replace");
-            var replacement = withRule.ShallowClone();
-            replacement.Chain = Chain;
+            ArgumentNullException.ThrowIfNull(withRule);
+            var replacement = withRule.CopyToChain(Chain);
             Chain.Rules[idx] = replacement;
             try { client.ReplaceRule(replacement); }
             catch { Chain.Rules[idx] = this; throw; }

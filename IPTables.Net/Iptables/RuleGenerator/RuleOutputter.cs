@@ -31,10 +31,9 @@ namespace IPTables.Net.Iptables.RuleGenerator
                 {
                     var chain = ruleSet.Chains.GetChainOrDefault(_chain, _table);
                     if (chain == null) throw new IpTablesNetException("Unable to find chain");
-                    rule.Chain = chain;
+                    ruleSet.AddRule(rule.CopyToChain(chain));
                 }
-
-                ruleSet.AddRule(rule);
+                else ruleSet.AddRule(rule.ShallowClone());
             }
         }
     }

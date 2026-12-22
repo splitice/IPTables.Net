@@ -52,7 +52,11 @@ namespace IPTables.Net.Iptables.TableSync
             //Copy the rules
             var currentRules = new List<IpTablesRule>(chain.Rules);
             with = with.ToList();
-
+            foreach (var rule in with)
+                if (rule?.Chain == null || rule.IpVersion != chain.IpVersion)
+                    throw new ArgumentException("Desired rules must belong to the destination address family", nameof(with));
+            with = with.Select(rule => ReferenceEquals(rule.Chain, chain) && ReferenceEquals(rule.System, chain.System)
+                ? rule : rule.CopyToChain(chain)).ToList();
 
             int i = 0, len = with.Count();
 
@@ -96,8 +100,7 @@ namespace IPTables.Net.Iptables.TableSync
             //Get rules to be added
             foreach (var rR in with.Skip(i))
             {
-                var newRule = rR.ShallowClone();
-                newRule.Chain = chain;
+                var newRule = rR.CopyToChain(chain);
                 newRule.AddRule(client);
             }
         }
