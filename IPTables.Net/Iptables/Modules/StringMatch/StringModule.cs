@@ -29,7 +29,7 @@ namespace IPTables.Net.Iptables.Modules.StringMatch
 
         public Strategy Algorithm;
         public int From = 0;
-        public int To = 0;
+        public int To = ushort.MaxValue;
         public NotationTypes Notation = NotationTypes.Plain;
         public ValueOrNot<string> Pattern;
 
@@ -50,8 +50,27 @@ namespace IPTables.Net.Iptables.Modules.StringMatch
 
         public void SetHexString(string pattern, bool not = false)
         {
-            pattern = pattern.Replace(" ", "");
-            Pattern = new ValueOrNot<string>(pattern, not);
+            var normalized = new StringBuilder();
+            var inHex = false;
+            var escaped = false;
+            foreach (var c in pattern)
+            {
+                if (escaped)
+                {
+                    normalized.Append(c);
+                    escaped = false;
+                    continue;
+                }
+                if (c == '\\')
+                {
+                    normalized.Append(c);
+                    escaped = true;
+                    continue;
+                }
+                if (c == '|') inHex = !inHex;
+                if (!inHex || c != ' ') normalized.Append(c);
+            }
+            Pattern = new ValueOrNot<string>(normalized.ToString(), not);
             Notation = NotationTypes.Hex;
         }
 
@@ -76,6 +95,7 @@ namespace IPTables.Net.Iptables.Modules.StringMatch
                     return 1;
                 case OptionStringLong:
                     Pattern = new ValueOrNot<string>(parser.GetNextArg(), not);
+                    Notation = NotationTypes.Plain;
                     return 1;
                 case OptionHexStringLong:
                     SetHexString(parser.GetNextArg(), not);
@@ -97,7 +117,7 @@ namespace IPTables.Net.Iptables.Modules.StringMatch
 
             if (From != 0) ret += " --from " + From;
 
-            if (To != 0) ret += " --to " + To;
+            if (To != ushort.MaxValue) ret += " --to " + To;
 
             if (Notation == NotationTypes.Hex)
                 ret += " " + Pattern.ToOption(OptionHexStringLong);

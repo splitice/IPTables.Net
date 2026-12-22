@@ -31,7 +31,14 @@ namespace IPTables.Net.Iptables.Modules.HashLimit
 
         public const ushort ByteShift = 4;
 
-        public ulong Burst { get; set; } = 5;
+        private ulong _burst = 5;
+        private char? _burstScale;
+        private bool _burstProvided;
+        public ulong Burst
+        {
+            get => _burst;
+            set { _burst = value; _burstScale = null; _burstProvided = true; }
+        }
 
         public string Name { get; set; }
         public ulong LimitRate { get; set; } = 3;
@@ -103,16 +110,18 @@ namespace IPTables.Net.Iptables.Modules.HashLimit
         {
             if (ReferenceEquals(null, other)) return false;
             if (ReferenceEquals(this, other)) return true;
-            return Burst == other.Burst && string.Equals(Name, other.Name) &&
-                   CompareRate(LimitMode, LimitRate, other.LimitRate, Unit) && Unit == other.Unit &&
-                   LimitMode == other.LimitMode && string.Equals(Mode, other.Mode) && SrcMask == other.SrcMask &&
+            return Unit == other.Unit && LimitMode == other.LimitMode &&
+                   CanonicalRate() == other.CanonicalRate() && CanonicalBurst() == other.CanonicalBurst() &&
+                   string.Equals(Name, other.Name) && string.Equals(Mode, other.Mode) && SrcMask == other.SrcMask &&
                    DstMask == other.DstMask && HtableSize == other.HtableSize && HtableMax == other.HtableMax &&
                    HtableExpire == other.HtableExpire && HtableGcInterval == other.HtableGcInterval;
         }
 
         private static ulong ComparablyReduce(ulong a, LimitUnit unit)
         {
-            a = LimitScale / (a * LimitScaleFactor(unit));
+            var factor = LimitScaleFactor(unit);
+            if (a == 0 || factor == 0) throw new ArgumentOutOfRangeException(nameof(a), "Rate and unit must be positive");
+            a = a > LimitScale / factor ? 0 : LimitScale / (a * factor);
             const uint MaxCpj = 0xFFFFFFFF / Hz;
             var credits = a * Hz * POW2_BELOW32(MaxCpj) / LimitScale;
             return credits;
@@ -133,37 +142,14 @@ namespace IPTables.Net.Iptables.Modules.HashLimit
 
         public bool NeedsLoading => true;
 
-        private ulong ParseByte(string b, ref char scale)
+        private static ulong ParseAmount(string text, out char scale)
         {
-            b = b.ToLower();
-            var ub = b.Substring(b.Length - 2, 2);
-
-
-            ulong ret = 0;
-            switch (ub)
-            {
-                case "gb":
-                    ret = ulong.Parse(b.Substring(0, b.Length - 2));
-                    if (scale == 'b') ub = "g";
-                    break;
-                case "mb":
-                    ret = ulong.Parse(b.Substring(0, b.Length - 2));
-                    if (scale == 'b') ub = "m";
-                    break;
-                case "kb":
-                    ret = ulong.Parse(b.Substring(0, b.Length - 2));
-                    if (scale == 'b') ub = "k";
-                    break;
-                default:
-                    if (b.EndsWith('b')) b = b.Substring(0, b.Length - 1);
-                    ret = ulong.Parse(b);
-                    ub = "b";
-                    break;
-            }
-
-            if (scale == 'b') scale = ub[0];
-
-            return ret;
+            text = text.ToLowerInvariant();
+            scale = 'b';
+            if (text.EndsWith("b", StringComparison.Ordinal)) text = text.Substring(0, text.Length - 1);
+            if (text.Length != 0 && (text[^1] == 'k' || text[^1] == 'm' || text[^1] == 'g'))
+            { scale = text[^1]; text = text.Substring(0, text.Length - 1); }
+            return ulong.Parse(text);
         }
 
         public int Feed(CommandParser parser, bool not)
@@ -202,34 +188,31 @@ namespace IPTables.Net.Iptables.Modules.HashLimit
                 case OptionHashLimitAbove:
                 case OptionHashLimitUpto:
                     var s = parser.GetNextArg().Split(new[] {'/'});
-                    if (s[0].EndsWith("b"))
+                    if (s.Length > 2) throw new IpTablesNetException("Invalid limit format");
+                    var bytes = s[0].EndsWith("b", StringComparison.OrdinalIgnoreCase);
+                    if (bytes)
                     {
-                        LimitMode |= HashLimitMode.Bytes;
-                        LimitRate = RoundByte(ParseByte(s[0], ref _scale));
+                        var amount = ParseAmount(s[0], out _scale);
+                        if (amount == 0) throw new IpTablesNetException("Rate must be positive");
+                        LimitRate = Math.Max(1, RoundByte(amount));
                     }
                     else
                     {
+                        _scale = 'b';
                         LimitRate = ulong.Parse(s[0]);
+                        if (LimitRate == 0) throw new IpTablesNetException("Rate must be positive");
                     }
 
-                    if (s.Length == 2)
-                        Unit = GetUnit(s[1]);
-                    else if (s.Length > 2) throw new IpTablesNetException("Invalid limit format");
-
-                    LimitMode |= current == OptionHashLimitAbove ? HashLimitMode.Above : HashLimitMode.Upto;
+                    Unit = s.Length == 2 ? GetUnit(s[1]) : LimitUnit.Hour;
+                    var above = (current == OptionHashLimitAbove) ^ not;
+                    LimitMode = (bytes ? HashLimitMode.Bytes : HashLimitMode.Packets) |
+                        (above ? HashLimitMode.Above : HashLimitMode.Upto);
 
                     return 1;
 
                 case OptionHashLimitBurst:
-                    if ((LimitMode & HashLimitMode.Bytes) == HashLimitMode.Bytes)
-                    {
-                        Burst = ParseByte(parser.GetNextArg(), ref _scale);
-                        Burst = Burst / LimitRate * LimitRate;
-                    }
-                    else
-                    {
-                        Burst = ulong.Parse(parser.GetNextArg());
-                    }
+                    Burst = ParseAmount(parser.GetNextArg(), out var burstScale);
+                    _burstScale = burstScale;
 
                     return 1;
             }
@@ -239,9 +222,9 @@ namespace IPTables.Net.Iptables.Modules.HashLimit
 
         public static ulong RoundByte(ulong bytes, uint mult)
         {
-            bytes *= mult;
-            var r32 = (uint) (bytes >> ByteShift);
-            ulong cost = uint.MaxValue / (r32 + 1);
+            if (mult == 0) throw new ArgumentOutOfRangeException(nameof(mult));
+            bytes = checked(bytes * mult);
+            var cost = ByteCost(bytes);
             var r = cost != 0 ? uint.MaxValue / cost : uint.MaxValue;
             r = (r - 1) << ByteShift;
             r /= mult;
@@ -256,7 +239,12 @@ namespace IPTables.Net.Iptables.Modules.HashLimit
 
         public uint GetMultiplyScale()
         {
-            switch (_scale)
+            return ScaleFactor(_scale);
+        }
+
+        private static uint ScaleFactor(char scale)
+        {
+            switch (scale)
             {
                 case 'k':
                     return 1024;
@@ -269,6 +257,27 @@ namespace IPTables.Net.Iptables.Modules.HashLimit
             return 1;
         }
 
+        private static ulong ByteCost(ulong bytes)
+        {
+            var chunks = bytes >> ByteShift;
+            if (chunks >= uint.MaxValue) throw new ArgumentOutOfRangeException(nameof(bytes), "Byte rate exceeds kernel representation");
+            return uint.MaxValue / (chunks + 1);
+        }
+
+        private bool ByteMode => (LimitMode & HashLimitMode.Bytes) != 0;
+        private ulong RateBytes => RoundByte(checked(LimitRate * GetMultiplyScale()), 1);
+        private ulong CanonicalRate() => ByteMode ? ByteCost(checked(LimitRate * GetMultiplyScale())) : ComparablyReduce(LimitRate, Unit);
+        private ulong CanonicalBurst()
+        {
+            if (!ByteMode) return checked(Burst * ScaleFactor(_burstScale ?? 'b'));
+            if (!_burstProvided || Burst == 0) return 0;
+            var rate = RateBytes;
+            var bytes = checked(Burst * ScaleFactor(_burstScale ?? _scale));
+            if (rate == 0 || bytes < rate)
+                throw new IpTablesNetException("Byte burst must be at least one representable rate quantum");
+            return bytes / rate + (bytes % rate == 0 ? 0ul : 1ul);
+        }
+
         public string GetRuleString()
         {
             var sb = new StringBuilder();
@@ -278,7 +287,7 @@ namespace IPTables.Net.Iptables.Modules.HashLimit
             sb.Append(ShellHelper.EscapeArguments(Name));
 
             sb.Append(" ");
-            if (LimitMode == HashLimitMode.Upto)
+            if ((LimitMode & HashLimitMode.Above) == 0)
                 sb.Append(OptionHashLimitUpto);
             else
                 sb.Append(OptionHashLimitAbove);
@@ -290,18 +299,32 @@ namespace IPTables.Net.Iptables.Modules.HashLimit
             sb.Append("/");
             sb.Append(GetUnit(Unit));
 
-            sb.Append(" ");
-            sb.Append(OptionHashLimitBurst);
-            sb.Append(" ");
-            if ((LimitMode & HashLimitMode.Bytes) == HashLimitMode.Bytes)
-                OutputByte(sb, Burst);
-            else
-                sb.Append(Burst);
+            if (!ByteMode || CanonicalBurst() != 0)
+            {
+                sb.Append(" ");
+                sb.Append(OptionHashLimitBurst);
+                sb.Append(" ");
+                if (ByteMode)
+                {
+                    var credits = CanonicalBurst();
+                    var bytes = checked(credits * RateBytes);
+                    var scale = GetMultiplyScale();
+                    var displayed = bytes / scale;
+                    var truncated = displayed * scale;
+                    if (truncated >= RateBytes && truncated / RateBytes + (truncated % RateBytes == 0 ? 0ul : 1ul) == credits)
+                        OutputByte(sb, displayed);
+                    else sb.Append(bytes).Append('b');
+                }
+                else sb.Append(CanonicalBurst());
+            }
 
-            sb.Append(" ");
-            sb.Append(OptionHashLimitMode);
-            sb.Append(" ");
-            sb.Append(Mode);
+            if (!string.IsNullOrEmpty(Mode))
+            {
+                sb.Append(" ");
+                sb.Append(OptionHashLimitMode);
+                sb.Append(" ");
+                sb.Append(Mode);
+            }
 
             sb.Append(" ");
             sb.Append(OptionHashLimitSrcMask);
@@ -433,9 +456,9 @@ namespace IPTables.Net.Iptables.Modules.HashLimit
         {
             unchecked
             {
-                var hashCode = Burst.GetHashCode();
+                var hashCode = CanonicalBurst().GetHashCode();
                 hashCode = (hashCode * 397) ^ (Name != null ? Name.GetHashCode() : 0);
-                hashCode = (hashCode * 397) ^ LimitRate.GetHashCode();
+                hashCode = (hashCode * 397) ^ CanonicalRate().GetHashCode();
                 hashCode = (hashCode * 397) ^ (int) Unit;
                 hashCode = (hashCode * 397) ^ (int) LimitMode;
                 hashCode = (hashCode * 397) ^ (Mode != null ? Mode.GetHashCode() : 0);

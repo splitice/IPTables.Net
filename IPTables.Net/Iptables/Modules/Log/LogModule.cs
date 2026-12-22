@@ -12,7 +12,7 @@ namespace IPTables.Net.Iptables.Modules.Log
         private const string OptionLevelLong = "--log-level";
 
 
-        public int LogLevel = 7;
+        public int LogLevel = 4;
         public string LogPrefix;
 
         public LogModule(int version) : base(version)

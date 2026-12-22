@@ -18,7 +18,7 @@ public class ExtensionModuleCoverageTests
     [InlineData("socket", false, "")]
     [InlineData("set", false, "")]
     [InlineData("SET", true, "")]
-    [InlineData("LOG", true, "--log-level 7")]
+    [InlineData("LOG", true, "--log-level 4")]
     [InlineData("NFLOG", true, "")]
     [InlineData("NFQUEUE", true, "")]
     [InlineData("string", false, "--algo bm ")]
@@ -31,7 +31,7 @@ public class ExtensionModuleCoverageTests
 
     public static IEnumerable<TheoryDataRow<string, string>> NormalizedRules()
     {
-        yield return new("-A INPUT -j LOG", "-A INPUT -j LOG --log-level 7");
+        yield return new("-A INPUT -j LOG", "-A INPUT -j LOG --log-level 4");
         yield return new("-A INPUT -j NFLOG --nflog-group 0 --nflog-threshold 1", "-A INPUT -j NFLOG");
         yield return new("-A INPUT -j NFLOG --nflog-range 0", "-A INPUT -j NFLOG --nflog-range 0");
         yield return new("-A INPUT -j NFQUEUE --queue-num 0", "-A INPUT -j NFQUEUE");
@@ -39,7 +39,7 @@ public class ExtensionModuleCoverageTests
         yield return new("-A INPUT -m set --match-set clients src ! --return-nomatch --update-counters --update-subcounters", "-A INPUT -m set --match-set clients src");
         yield return new("-A INPUT -j SET --add-set clients src --timeout 0", "-A INPUT -j SET --add-set clients src --timeout 0");
         yield return new("-A INPUT -j SET --add-set clients src --timeout -1", "-A INPUT -j SET --add-set clients src");
-        yield return new("-A INPUT -m string --from 0 --to 0 --string text", "-A INPUT -m string --algo bm --string text");
+        yield return new("-A INPUT -m string --from 0 --to 0 --string text", "-A INPUT -m string --algo bm --to 0 --string text");
         yield return new("-A INPUT -m string --algo kmp ! --hex-string '|00 ff|'", "-A INPUT -m string --algo kmp ! --hex-string '|00ff|'");
         yield return new("-A INPUT -m unknown ! --vendor 'two words' value --flag", "-A INPUT -m unknown ! --vendor 'two words' value --flag");
         yield return new("-A INPUT -m unknown --flag --vendor value", "-A INPUT -m unknown --flag --vendor value");
