@@ -56,7 +56,7 @@ namespace IPTables.Net.Iptables.Modules.Statistic
                     Mode = ParseMode(parser.GetNextArg());
                     return 1;
                 case OptionProbabilityLong:
-                    SetProbability(double.Parse(parser.GetNextArg(), NumberStyles.Float, CultureInfo.InvariantCulture), not);
+                    SetProbability(FlexibleDouble.Parse(parser.GetNextArg()), not);
                     return 1;
                 case OptionPacketLong:
                     Packet = FlexibleUInt32.Parse(parser.GetNextArg());
