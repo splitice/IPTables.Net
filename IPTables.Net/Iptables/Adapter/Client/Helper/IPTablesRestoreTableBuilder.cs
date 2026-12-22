@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using IPTables.Net.Exceptions;
+using IPTables.Net.Supporting;
 using Serilog;
 
 namespace IPTables.Net.Iptables.Adapter.Client.Helper
@@ -15,6 +16,7 @@ namespace IPTables.Net.Iptables.Adapter.Client.Helper
         private class Table
         {
             internal readonly HashSet<string> Chains = new HashSet<string>();
+            internal readonly Dictionary<string, bool> ChainStates = new Dictionary<string, bool>();
             internal readonly List<string> Commands = new List<string>();
         }
 
@@ -25,8 +27,14 @@ namespace IPTables.Net.Iptables.Adapter.Client.Helper
             if (!_tables.ContainsKey(table)) _tables.Add(table, new Table());
             var chainTable = _tables[table];
 
-            if (chainTable.Chains.Contains(chain)) throw new IpTablesNetException("Chain has already been added");
-            chainTable.Chains.Add(chain);
+            if (chainTable.ChainStates.TryGetValue(chain, out var exists))
+            {
+                if (exists) throw new IpTablesNetException("Chain has already been added");
+                // Recreation must occur after the queued deletion, not in the initial header.
+                chainTable.Commands.Add("-N " + chain);
+            }
+            else chainTable.Chains.Add(chain);
+            chainTable.ChainStates[chain] = true;
         }
 
         public void AddCommand(string table, string ruleCommand)
@@ -43,32 +51,17 @@ namespace IPTables.Net.Iptables.Adapter.Client.Helper
 
         private static string NormalizeQuotes(string value)
         {
-            var output = new StringBuilder();
-            char quote = '\0';
-            for (int i = 0; i < value.Length; i++)
-            {
-                char c = value[i];
-                if (quote == '\0')
-                {
-                    if (c == '\'' || c == '"') quote = c;
-                    output.Append(c == '\'' ? '"' : c);
-                }
-                else if (quote == '"')
-                {
-                    output.Append(c);
-                    if (c == '\\' && i + 1 < value.Length) output.Append(value[++i]);
-                    else if (c == '"') quote = '\0';
-                }
-                else if (c == '\'') { output.Append('"'); quote = '\0'; }
-                else
-                {
-                    if (c == '\\' && i + 1 < value.Length && (value[i + 1] == '\'' || value[i + 1] == '\\')) c = value[++i];
-                    if (c == '"' || c == '\\') output.Append('\\');
-                    output.Append(c);
-                }
-            }
-            if (quote != '\0') throw new IpTablesNetException("Unterminated quoted restore argument");
-            return output.ToString();
+            string[] arguments;
+            bool[] literal;
+            try { arguments = ArgumentHelper.SplitArguments(value, out literal); }
+            catch (FormatException ex) { throw new IpTablesNetException("Unterminated quoted restore argument", ex); }
+            if (arguments.Any(argument => argument.IndexOfAny(new[] { '\0', '\r', '\n' }) >= 0))
+                throw new IpTablesNetException("Restore arguments cannot contain NUL or line breaks");
+            return string.Join(" ", arguments.Select((argument, index) =>
+                literal[index] || argument.Length == 0 || argument.Any(char.IsWhiteSpace) ||
+                argument.IndexOfAny(new[] { '\'', '"', '\\' }) >= 0
+                    ? "\"" + argument.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\""
+                    : argument));
         }
 
         private bool WriteOutputLine(StreamWriter output, string line)
@@ -120,26 +113,20 @@ namespace IPTables.Net.Iptables.Adapter.Client.Helper
             _tables.Clear();
         }
 
-        public bool HasChain(string table, string chainName)
+        public bool TryGetChainState(string table, string chainName, out bool exists)
         {
-            if (!_tables.ContainsKey(table)) return false;
-
-            return _tables[table].Chains.Contains(chainName);
+            exists = false;
+            return _tables.TryGetValue(table, out var value) && value.ChainStates.TryGetValue(chainName, out exists);
         }
 
-        public bool DeleteChain(string table, string chainName)
+        public bool HasChain(string table, string chainName) => TryGetChainState(table, chainName, out var exists) && exists;
+
+        public void DeleteChain(string table, string chainName, bool flush = false)
         {
-            if (!_tables.ContainsKey(table)) return false;
-
-            var chains = _tables[table].Chains;
-
-            if (chains.Contains(chainName))
-            {
-                chains.Remove(chainName);
-                return true;
-            }
-
-            return false;
+            if (!_tables.TryGetValue(table, out var value)) _tables.Add(table, value = new Table());
+            if (flush) AddCommand(table, "-F " + chainName);
+            AddCommand(table, "-X " + chainName);
+            value.ChainStates[chainName] = false;
         }
     }
 }

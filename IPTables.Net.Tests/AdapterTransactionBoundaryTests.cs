@@ -51,9 +51,10 @@ public class AdapterTransactionBoundaryTests
     }
 
     [Fact]
-    public void CancellingAPendingChainDoesNotDeleteAnExistingChainInAnotherTable()
+    public void DeletingAPendingChainDoesNotDeleteAnExistingChainInAnotherTable()
     {
-        var os = new ScriptedSystem();
+        var os = new ScriptedSystem { Respond = (_, args) => args == "-L shared -t mangle"
+            ? new(Error: "No chain/target/match by that name", Exit: 1) : new() };
         using var client = new IpTablesSystem(os, new IPTablesRestoreAdapter()).GetTableAdapter(4);
         Assert.True(client.HasChain("filter", "shared"));
         client.StartTransaction();
@@ -67,7 +68,7 @@ public class AdapterTransactionBoundaryTests
             Assert.False(client.HasChain("mangle", "shared"));
             Assert.True(client.HasChain("mangle", "keep"));
             client.DeleteChain("mangle", "obsolete", flush: true);
-            Assert.Single(os.Calls);
+            Assert.Equal(2, os.Calls.Count);
             client.EndTransactionCommit();
         }
         finally
@@ -75,10 +76,10 @@ public class AdapterTransactionBoundaryTests
             client.EndTransactionRollback();
         }
 
-        Assert.Equal(new[] { "iptables", "iptables-restore" }, os.Calls.Select(c => c.Binary));
+        Assert.Equal(new[] { "iptables", "iptables", "iptables-restore" }, os.Calls.Select(c => c.Binary));
         Assert.Equal("-L shared -t filter", os.Calls[0].Arguments);
-        Assert.Equal("*mangle\n:keep - [0:0]\n-F obsolete\n-X obsolete\nCOMMIT\n\n",
-            os.Calls[1].Text.Replace("\r", ""));
+        Assert.Equal("*mangle\n:shared - [0:0]\n:keep - [0:0]\n-F shared\n-X shared\n-F obsolete\n-X obsolete\nCOMMIT\n\n",
+            os.Calls[2].Text.Replace("\r", ""));
     }
 
     [Fact]

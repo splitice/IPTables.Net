@@ -141,8 +141,8 @@ namespace IPTables.Net.Iptables.Adapter.Client
                 new IPTablesBinaryAdapterClient(_ipVersion, _system, _iptablesBinary).AddRule(command);
                 return;
             }
-            var table = ExtractTable(command);
-            _builder.AddCommand(table, command);
+            var table = ExtractTable(command, out var withoutTable);
+            _builder.AddCommand(table, withoutTable);
         }
 
         public override Version GetIptablesVersion()
@@ -153,11 +153,7 @@ namespace IPTables.Net.Iptables.Adapter.Client
 
         public override bool HasChain(string table, string chainName)
         {
-            if (_inTransaction)
-            {
-                if (_builder.HasChain(table, chainName)) return true;
-                return false;
-            }
+            if (_inTransaction && _builder.TryGetChainState(table, chainName, out var exists)) return exists;
 
             var binaryClient = new IPTablesBinaryAdapterClient(_ipVersion, _system, _iptablesBinary);
             return binaryClient.HasChain(table, chainName);
@@ -180,11 +176,7 @@ namespace IPTables.Net.Iptables.Adapter.Client
         {
             if (_inTransaction)
             {
-                if (!_builder.DeleteChain(table, chainName))
-                {
-                    if (flush) _builder.AddCommand(table, "-F " + chainName);
-                    _builder.AddCommand(table, "-X " + chainName);
-                }
+                _builder.DeleteChain(table, chainName, flush);
                 return;
             }
 
