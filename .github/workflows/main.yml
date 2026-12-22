@@ -60,6 +60,9 @@ jobs:
         mkdir -p artifacts
         ./test.sh --full --iptables-backend legacy --logger "trx;LogFileName=$PWD/artifacts/stable.trx"
 
+    - name: Native conntrack parser tests
+      run: SANITIZE=1 ./scripts/tests/test-conntrack.sh
+
     - name: Require native coverage and report skips
       if: always()
       run: python3 scripts/check-native-results.py artifacts/stable.trx

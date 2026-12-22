@@ -198,6 +198,7 @@ static std::map<const char*, uint16_t, cmp_str> constants = {
 static cr_filter* filter = NULL;
 static int filter_len;
 static int filter_af = 0;
+static bool filter_valid = true;
 static uint32_t restore_mark = 0, restore_mark_mask = -1;
 
 void restore_mark_init(uint32_t mark, uint32_t mark_mask) {
@@ -221,6 +222,7 @@ int cr_constant(const char* key)
 void conditional_free()
 {
 	filter_af = 0;
+	filter_valid = true;
 	
 	//nothing to with the filter
 	if (filter == NULL) return;
@@ -235,182 +237,105 @@ void conditional_free()
 	free(filter);
 	
 	filter = NULL;
+	filter_len = 0;
 }
 void conditional_init(int address_family, cr_filter* filters, int filters_len)
 {
-	if (filter != NULL)
-	{
-		conditional_free();
-	}
-	if (filters_len == 0)
-	{
-		filter = NULL;
-	}
-	else
-	{
-		filter = (cr_filter*)malloc(sizeof(cr_filter) * filters_len);
-		memcpy(filter, filters, sizeof(cr_filter) * filters_len);
-		filter_len = filters_len;
-		
-		for (int i = 0; i < filter_len; i++)
-		{
-			if (filter[i].max != 0)
-			{
-				filter[i].internal = malloc(sizeof(nlattr*) * (filter[i].max + 1));
-			}
-		}
-		
-	}
-	filter_af = address_family;
+    conditional_free();
+    filter_af = address_family;
+    if (filters_len == 0) return;
+    if (filters_len < 0 || filters == NULL || (size_t)filters_len > SIZE_MAX / sizeof(cr_filter)) {
+        filter_valid = false;
+        return;
+    }
+    filter = (cr_filter*)calloc(filters_len, sizeof(cr_filter));
+    if (filter == NULL) { filter_valid = false; return; }
+    filter_len = filters_len;
+    for (int i = 0; i < filter_len; i++) {
+        filter[i] = filters[i];
+        if (filter[i].max != 0) {
+            filter[i].internal = calloc((size_t)filter[i].max + 1, sizeof(nlattr*));
+            if (filter[i].internal == NULL) {
+                // Later entries remain zeroed so cleanup never frees caller pointers.
+                conditional_free();
+                filter_valid = false;
+                return;
+            }
+        }
+    }
 }
 
-/*
-Filter by network address
-*/
+/* Match a locally supplied netlink record against the configured attribute path. */
 bool conditional_filter(struct nlmsghdr *nlh)
 {
-	struct nfgenmsg *msg;
-	msg = (nfgenmsg *)NLMSG_DATA(nlh);
-
-	if (filter_af != 0 && msg->nfgen_family != filter_af)
-		return false;
-
-	if (filter == NULL)
-	{
-		return true;
-	}
-	
-	//Root data storage
-	struct nlattr *tb[CTA_MAX + 1];
-	
-	//Pointer to the current tb being queried
-	struct nlattr ** tb_cur = tb;
-	int err;
-	char* data;
-	bool ret = true;
-	
-	err = nlmsg_parse(nlh, sizeof(struct nfgenmsg), tb, CTA_MAX, NULL);
-	if (err < 0)
-		goto out;
-	
-	//printf("root: %d\n", CTA_MAX + 1);
-
-	
-	for (int i = 0; i < filter_len; i++)
-	{
-		cr_filter* f = &filter[i];
-		
-		if (f->key == CTA_UNSPEC)
-		{
-			assert(i != 0);
-			//printf("&&\n");
-			// &&
-			tb_cur = tb;
-		}
-		else if (f->max != 0)
-		{
-			//printf("nested: %d, %d\n", f->key, f->max);
-			
-			err = nla_parse_nested((struct nlattr **)f->internal, f->max, tb_cur[f->key], NULL);
-			if (err < 0)
-			{
-				return true;//error
-			}
-			
-			tb_cur = (nlattr **)f->internal;
-		}
-		else if (f->compare_len != 0)
-		{
-			//printf("compare len: %d\n", f->compare_len);
-			data = (char *)nla_data(tb_cur[f->key]);
-			
-			ret = memcmp(data, f->compare, f->compare_len) == 0;
-			if (!ret)
-			{
-				return ret;
-			}
-		}
-	}
-	
-out:
-	return ret;
+    if (!filter_valid || nlh == NULL || nlh->nlmsg_len < NLMSG_LENGTH(sizeof(nfgenmsg))) return false;
+    const auto* msg = (nfgenmsg*)NLMSG_DATA(nlh);
+    if (filter_af != 0 && msg->nfgen_family != filter_af) return false;
+    struct nlattr *tb[CTA_MAX + 1] = {};
+    if (nlmsg_parse(nlh, sizeof(nfgenmsg), tb, CTA_MAX, NULL) < 0) return false;
+    if (filter == NULL) return true;
+    auto** current = tb;
+    int maximum = CTA_MAX;
+    for (int i = 0; i < filter_len; i++) {
+        auto* f = &filter[i];
+        if (f->key == CTA_UNSPEC) {
+            if (i == 0 || f->max != 0 || f->compare_len != 0) return false;
+            current = tb;
+            maximum = CTA_MAX;
+            continue;
+        }
+        if (f->key < 0 || f->key > maximum || current[f->key] == NULL) return false;
+        auto* attribute = current[f->key];
+        if (f->max != 0) {
+            auto** nested = (nlattr**)f->internal;
+            if (nested == NULL) return false;
+            memset(nested, 0, ((size_t)f->max + 1) * sizeof(nlattr*));
+            if (nla_parse_nested(nested, f->max, attribute, NULL) < 0) return false;
+            current = nested;
+            maximum = f->max;
+        } else if (f->compare_len != 0) {
+            if (f->compare == NULL || nla_len(attribute) < f->compare_len ||
+                memcmp(nla_data(attribute), f->compare, f->compare_len) != 0) return false;
+        }
+    }
+    return true;
 }
 
 /*
 Extract a field
 */
-bool cr_extract_field(cr_filter* filter,
-	int filter_len,
-	struct nlmsghdr *nlh,
-	void* output, int output_len) {
-	struct nfgenmsg *msg;
-	msg = (nfgenmsg *)NLMSG_DATA(nlh);
-	
-
-	//Root data storage
-	struct nlattr *tb[CTA_MAX + 1] = {};
-	struct nlattr ** tb_buf;			
-		
-	//Pointer to the current tb being queried
-	struct nlattr ** tb_cur = tb;
-	int err;
-	char* data;
-	
-	err = nlmsg_parse(nlh, sizeof(struct nfgenmsg), tb, CTA_MAX, NULL);
-	if (err < 0)
-		return false;
-	
-	for (int i = 0; i < filter_len; i++)
-	{
-		cr_filter* f = &filter[i];
-		
-		if (f->max != 0)
-		{
-			assert(i < (filter_len - 1));
-			assert(filter[i+1].key < f->max);
-
-			// nested
-			if (tb_cur[f->key] == NULL){
-				goto free_err;
-			}
-			tb_buf = (struct nlattr **)malloc(sizeof(struct nlattr *) * (f->max + 1));
-			memset(tb_buf, 0, sizeof(struct nlattr *) * (f->max + 1));
-			if(tb_buf == NULL) goto err;
-			err = nla_parse_nested(tb_buf, f->max, tb_cur[f->key], NULL);
-			if (err < 0)
-			{
-				goto free_err;
-			}
-			
-			if (tb_cur != tb){
-				free(tb_cur);
-			}
-			tb_cur = tb_buf;
-		}
-		else
-		{
-			//printf("compare len: %d\n", f->compare_len);
-			if (tb_cur[f->key] == NULL){
-				goto free_err;
-			}
-			data = (char *)nla_data(tb_cur[f->key]);
-			if(data == NULL || nla_len(tb_cur[f->key]) < output_len){
-				goto free_err;
-			}
-			memcpy(output, data, output_len);
-			if (tb_cur != tb){
-				free(tb_cur);
-			}
-			return true;
-		}
-	}
-free_err:
-
-	if (tb_cur != tb){
-		free(tb_cur);
-	}
-err:
-	return false;
+bool cr_extract_field(cr_filter* filters, int filters_len, struct nlmsghdr *nlh, void* output, int output_len)
+{
+    if (filters == NULL || filters_len <= 0 || output == NULL || output_len <= 0 || nlh == NULL ||
+        nlh->nlmsg_len < NLMSG_LENGTH(sizeof(nfgenmsg))) return false;
+    struct nlattr *tb[CTA_MAX + 1] = {};
+    if (nlmsg_parse(nlh, sizeof(nfgenmsg), tb, CTA_MAX, NULL) < 0) return false;
+    auto** current = tb;
+    int maximum = CTA_MAX;
+    auto fail = [&]() { if (current != tb) free(current); return false; };
+    for (int i = 0; i < filters_len; i++) {
+        auto* f = &filters[i];
+        if (f->key < 0 || f->key > maximum || current[f->key] == NULL) return fail();
+        auto* attribute = current[f->key];
+        if (f->max != 0) {
+            if (i + 1 == filters_len) return fail();
+            auto** nested = (nlattr**)calloc((size_t)f->max + 1, sizeof(nlattr*));
+            if (nested == NULL) return fail();
+            if (nla_parse_nested(nested, f->max, attribute, NULL) < 0) {
+                free(nested);
+                return fail();
+            }
+            if (current != tb) free(current);
+            current = nested;
+            maximum = f->max;
+        } else {
+            if (nla_len(attribute) < output_len) return fail();
+            memcpy(output, nla_data(attribute), output_len);
+            if (current != tb) free(current);
+            return true;
+        }
+    }
+    return fail();
 }
 
 static int dump_one_nf(struct nlmsghdr *hdr, void *arg)
@@ -422,7 +347,9 @@ static int dump_one_nf(struct nlmsghdr *hdr, void *arg)
 		return 0;
 	}
 
+	if ((size_t)hdr->nlmsg_len > SIZE_MAX - sizeof(cr_node*)) return -ENOMEM;
 	cr_node* node = (cr_node*)malloc(sizeof(cr_node*) + hdr->nlmsg_len);
+	if (node == NULL) return -ENOMEM;
 	memcpy(node->data, hdr, hdr->nlmsg_len);
 	
 	node->next = img->start;
@@ -431,12 +358,13 @@ static int dump_one_nf(struct nlmsghdr *hdr, void *arg)
 	return 0;
 }
 
-static int ct_restore_callback(struct nlmsghdr *nlh)
+static int ct_restore_callback(struct nlmsghdr *nlh, size_t capacity)
 {
 	struct nfgenmsg *msg;
-	struct nlattr *tb[CTA_MAX + 1], *tbp[CTA_PROTOINFO_MAX + 1], *tb_tcp[CTA_PROTOINFO_TCP_MAX + 1];
+	struct nlattr *tb[CTA_MAX + 1] = {}, *tbp[CTA_PROTOINFO_MAX + 1] = {}, *tb_tcp[CTA_PROTOINFO_TCP_MAX + 1] = {};
 	int err;
 
+	if (nlh == NULL || nlh->nlmsg_len < NLMSG_LENGTH(sizeof(nfgenmsg))) return -EINVAL;
 	msg = (nfgenmsg *)NLMSG_DATA(nlh);
 
 	if (msg->nfgen_family != AF_INET && msg->nfgen_family != AF_INET6)
@@ -446,12 +374,24 @@ static int ct_restore_callback(struct nlmsghdr *nlh)
 	if (err < 0)
 		return -1;
 	
-	if (restore_mark != 0 || restore_mark_mask != -1) {
-		uint32_t* mark = (uint32_t*)nla_data(tb[CTA_MARK]);
-		//printf("old mark: 0x%08x\n", ntohl(*mark));
-		*mark = (*mark & restore_mark_mask) ^ restore_mark;
-		//printf("new mark: 0x%08x\n", ntohl(*mark));
-	}
+    if (restore_mark != 0 || restore_mark_mask != (uint32_t)-1) {
+        uint32_t mark = 0;
+        if (tb[CTA_MARK] != NULL) {
+            if (nla_len(tb[CTA_MARK]) < (int)sizeof(mark)) return -EINVAL;
+            memcpy(&mark, nla_data(tb[CTA_MARK]), sizeof(mark));
+        } else {
+            const size_t offset = NLMSG_ALIGN(nlh->nlmsg_len);
+            const size_t length = offset + NLA_ALIGN(NLA_HDRLEN + sizeof(mark));
+            if (length > capacity || length > UINT32_MAX) return -EINVAL;
+            memset((char*)nlh + nlh->nlmsg_len, 0, length - nlh->nlmsg_len);
+            tb[CTA_MARK] = (nlattr*)((char*)nlh + offset);
+            tb[CTA_MARK]->nla_type = CTA_MARK;
+            tb[CTA_MARK]->nla_len = NLA_HDRLEN + sizeof(mark);
+            nlh->nlmsg_len = length;
+        }
+        mark = (mark & restore_mark_mask) ^ restore_mark;
+        memcpy(nla_data(tb[CTA_MARK]), &mark, sizeof(mark));
+    }
 
 	if (!tb[CTA_PROTOINFO])
 		return 0;
@@ -470,6 +410,7 @@ static int ct_restore_callback(struct nlmsghdr *nlh)
 	if (tb_tcp[CTA_PROTOINFO_TCP_FLAGS_ORIGINAL]) {
 		struct nf_ct_tcp_flags *flags;
 
+		if (nla_len(tb_tcp[CTA_PROTOINFO_TCP_FLAGS_ORIGINAL]) < (int)sizeof(*flags)) return -EINVAL;
 		flags = (nf_ct_tcp_flags *)nla_data(tb_tcp[CTA_PROTOINFO_TCP_FLAGS_ORIGINAL]);
 		flags->flags |= IP_CT_TCP_FLAG_BE_LIBERAL;
 		flags->mask |= IP_CT_TCP_FLAG_BE_LIBERAL;
@@ -478,6 +419,7 @@ static int ct_restore_callback(struct nlmsghdr *nlh)
 	if (tb_tcp[CTA_PROTOINFO_TCP_FLAGS_REPLY]) {
 		struct nf_ct_tcp_flags *flags;
 
+		if (nla_len(tb_tcp[CTA_PROTOINFO_TCP_FLAGS_REPLY]) < (int)sizeof(*flags)) return -EINVAL;
 		flags = (nf_ct_tcp_flags *)nla_data(tb_tcp[CTA_PROTOINFO_TCP_FLAGS_REPLY]);
 		flags->flags |= IP_CT_TCP_FLAG_BE_LIBERAL;
 		flags->mask |= IP_CT_TCP_FLAG_BE_LIBERAL;
@@ -491,44 +433,52 @@ Restore from buffer
 */
 int restore_nf_cts(bool expectation, char* data, int data_len)
 {
-	struct nlmsghdr *nlh = NULL;
+	struct nlmsghdr header = {};
+	struct nlmsghdr *record = NULL;
 	int exit_code = -1, sk;
 	int i = 0;
 	int counter = 0;
 	int res;
 
+	if (data_len < 0 || (data_len > 0 && data == NULL)) return -EINVAL;
 	sk = socket(AF_NETLINK, SOCK_RAW, NETLINK_NETFILTER);
 	if (sk < 0) {
+		exit_code = -errno;
 		pr_perror("Can't open rtnl sock for net dump");
-		exit_code = sk;
 		goto out_img;
 	}
 
 	while (i < data_len) {
-		if (i + sizeof(struct nlmsghdr) > data_len)
+		if ((size_t)(data_len - i) < sizeof(header))
 		{
 			break;
 		}
 
-		nlh = (struct nlmsghdr *)&data[i];
+		// Packed input records need not begin at an aligned address.
+		memcpy(&header, &data[i], sizeof(header));
+		const int offset = i;
 		
-		if (nlh->nlmsg_len < sizeof(struct nlmsghdr)) { exit_code = -EINVAL; goto out; }
-		if (nlh->nlmsg_len > (unsigned)(data_len - i))
+		if (header.nlmsg_len < NLMSG_LENGTH(sizeof(nfgenmsg))) { exit_code = -EINVAL; goto out; }
+		if (header.nlmsg_len > (unsigned)(data_len - i))
 		{
 			break;
 		}
-		i += nlh->nlmsg_len;
+		i += header.nlmsg_len;
 		
-		if (!expectation)
-			if (ct_restore_callback(nlh))
-			{
-				pr_info("Unable to adjust CT for restore\n");
-				exit_code = -EINVAL;
-				goto out;
-			}
-
-		nlh->nlmsg_flags = NLM_F_REQUEST | NLM_F_ACK | NLM_F_CREATE;
-		res = do_rtnl_req(sk, nlh, nlh->nlmsg_len, NULL, NULL, NULL);
+        // Reserve space for an optional absent mark without modifying the caller's record buffer.
+        const size_t capacity = NLMSG_ALIGN((size_t)header.nlmsg_len) + NLA_ALIGN(NLA_HDRLEN + sizeof(uint32_t));
+        record = (nlmsghdr*)malloc(capacity);
+        if (record == NULL) { exit_code = -ENOMEM; goto out; }
+        memcpy(record, &data[offset], header.nlmsg_len);
+        if (!expectation && ct_restore_callback(record, capacity)) {
+            pr_info("Unable to adjust CT for restore\n");
+            exit_code = -EINVAL;
+            goto out;
+        }
+        record->nlmsg_flags = NLM_F_REQUEST | NLM_F_ACK | NLM_F_CREATE;
+        res = do_rtnl_req(sk, record, record->nlmsg_len, NULL, NULL, NULL);
+        free(record);
+        record = NULL;
 		if (res) {
 			pr_perror("Unable to insert CT");
 			exit_code = res;
@@ -549,6 +499,7 @@ int restore_nf_cts(bool expectation, char* data, int data_len)
 	
 	pr_info("%d successfully restored\n", counter);
 out:
+	free(record);
 	close(sk);
 out_img:
 	return exit_code;
@@ -564,12 +515,13 @@ int dump_nf_cts(bool expectations, struct cr_img* out)
 		struct nlmsghdr nlh;
 		struct nfgenmsg g;
 	} req;
-	int sk = 0, ret;
+	int sk = -1, ret;
 
 	pr_info("Dumping netns links (table: %s)\n", expectations ? "expect" : "default");
 
 	ret = sk = socket(AF_NETLINK, SOCK_RAW, NETLINK_NETFILTER);
 	if (sk < 0) {
+		ret = -errno;
 		pr_perror("Can't open rtnl sock for net dump");
 		*out = { 0 };
 		goto out;
@@ -593,7 +545,7 @@ int dump_nf_cts(bool expectations, struct cr_img* out)
 	
 	*out = img;
 out:
-	if (sk != 0)
+	if (sk >= 0)
 	{
 		close(sk);
 	}
@@ -607,7 +559,9 @@ Free all memory in the crimg linked list
 */
 void cr_free(cr_img* img)
 {
+	if (img == NULL) return;
 	struct cr_node* node = img->start;
+	img->start = NULL;
 	while (node != NULL)
 	{
 		struct cr_node* temp = node->next;
