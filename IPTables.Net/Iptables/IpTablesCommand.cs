@@ -49,17 +49,19 @@ namespace IPTables.Net.Iptables
 
         public override string ToString()
         {
-            if (_type == IpTablesCommandType.Add) return _rule.GetCommand();
-            if (_type == IpTablesCommandType.Delete) return string.Format("-D {0} {1}", ChainName, _offset + 1);
-            if (_type == IpTablesCommandType.Replace || _type == IpTablesCommandType.Insert)
+            var action = _type switch
             {
-                var action = _type == IpTablesCommandType.Replace ? "-R" : "-I";
-                var position = _offset < 0 ? "" : " " + (_offset + 1);
-                var table = Table == "filter" ? "" : " -t " + Table;
-                return $"{action} {ChainName}{position}{table} {_rule.GetCommand(false)}".TrimEnd();
-            }
-
-            throw new Exception("Unknown command type");
+                IpTablesCommandType.Add => "-A",
+                IpTablesCommandType.Delete => "-D",
+                IpTablesCommandType.Insert => "-I",
+                IpTablesCommandType.Replace => "-R",
+                _ => throw new Exception("Unknown command type")
+            };
+            var positional = _type != IpTablesCommandType.Add && _offset >= 0;
+            var position = positional ? " " + (_offset + 1) : "";
+            var table = string.IsNullOrEmpty(Table) || Table == "filter" ? "" : " -t " + Table;
+            var specification = _type == IpTablesCommandType.Delete && positional ? "" : _rule?.GetCommand(false);
+            return $"{action} {ChainName}{position}{table} {specification}".TrimEnd();
         }
 
         public static IpTablesCommand Parse(string rule, IpTablesSystem system, IpTablesChainSet chains,
@@ -74,13 +76,14 @@ namespace IPTables.Net.Iptables
         {
             Debug.Assert(chains.IpVersion == version);
             string[] arguments;
-            try { arguments = ArgumentHelper.SplitArguments(rule); }
+            bool[] literalArguments;
+            try { arguments = ArgumentHelper.SplitArguments(rule, out literalArguments); }
             catch (Exception ex) { throw new IpTablesParserException(rule, ex); }
             var count = arguments.Length;
             var ipRule = new IpTablesRule(system, new IpTablesChain(defaultTable, null, version, system));
             var ipCmd = new IpTablesCommand(null, defaultTable, IpTablesCommandType.Unknown, -1, ipRule);
 
-            var parser = new CommandParser(arguments, ipCmd, chains, version);
+            var parser = new CommandParser(arguments, ipCmd, chains, version, false, literalArguments);
             parserOut = parser;
             try
             {

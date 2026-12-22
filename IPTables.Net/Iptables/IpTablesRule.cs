@@ -353,7 +353,7 @@ namespace IPTables.Net.Iptables
         {
             if (version == -1) version = IpVersion;
 
-            var arguments = ArgumentHelper.SplitArguments(rule);
+            var arguments = ArgumentHelper.SplitArguments(rule, out var literalArguments);
             var count = arguments.Length;
 
             try
@@ -361,7 +361,7 @@ namespace IPTables.Net.Iptables
                 var command = new IpTablesCommand(Chain.Name, Chain.Table, IpTablesCommandType.Add);
                 command.Rule = this;
                 command.Table = Chain.Table;
-                var parser = new CommandParser(arguments, command, chains, version);
+                var parser = new CommandParser(arguments, command, chains, version, false, literalArguments);
 
                 //Parse the extra options
                 var not = false;

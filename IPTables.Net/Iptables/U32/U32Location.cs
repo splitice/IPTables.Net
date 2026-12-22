@@ -73,6 +73,7 @@ namespace IPTables.Net.Iptables.U32
         {
             var r = new Regex(@"^(0x[a-f0-9A-F]+|[0-9]+)");
             var match = r.Match(expr);
+            if (!match.Success) throw new FormatException("Missing U32 location");
             expr = expr.Substring(match.Length);
 
             var loc = new U32Location(null, Operator.None, FlexibleUInt32.Parse(match.Groups[1].Value));

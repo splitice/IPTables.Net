@@ -9,6 +9,7 @@ namespace IPTables.Net.Iptables.Modules
     public class CommandParser
     {
         private readonly string[] _arguments;
+        private readonly bool[] _literalArguments;
         private readonly IpTablesChainSet _chains;
         private readonly ModuleRegistry _moduleRegistry = ModuleRegistry.Instance;
         private readonly Dictionary<string, ModuleEntry> _parsers;
@@ -22,8 +23,15 @@ namespace IPTables.Net.Iptables.Modules
 
         public CommandParser(string[] arguments, IpTablesCommand ipCommand, IpTablesChainSet chains, int version,
             bool onlyCommand = false)
+            : this(arguments, ipCommand, chains, version, onlyCommand, null)
+        {
+        }
+
+        internal CommandParser(string[] arguments, IpTablesCommand ipCommand, IpTablesChainSet chains, int version,
+            bool onlyCommand, bool[] literalArguments)
         {
             _arguments = arguments;
+            _literalArguments = literalArguments;
             _ipCommand = ipCommand;
             _parsers = new Dictionary<string, ModuleEntry>(ModuleRegistry.PreloadOptions);
             _chains = chains;
@@ -60,6 +68,8 @@ namespace IPTables.Net.Iptables.Modules
             if (Position + offset >= _arguments.Length) throw new IpTablesNetException("Missing value for " + GetCurrentArg());
             return _arguments[Position + offset];
         }
+
+        internal bool IsLiteralArgument(int offset) => _literalArguments?[Position + offset] ?? false;
 
         public int GetRemainingArgs()
         {

@@ -19,10 +19,11 @@ namespace IPTables.Net.Supporting
         /// </returns>
         public static string EscapeArguments(string original)
         {
-            if (string.IsNullOrEmpty(original))
-                return original;
+            if (original == null) return null;
+            if (original.Length == 0) return "''";
+            if (original == "!") return "'!'";
 
-            if (original.IndexOfAny(new[] { '|', ' ', '\\', '"', '\'', '>', '&' }) == -1)
+            if (!original.Any(char.IsWhiteSpace) && original.IndexOfAny(new[] { '|', '\\', '"', '\'', '>', '&' }) == -1)
                 return original;
 
             return "'" + original.Replace("\\", "\\\\").Replace("'", "\\'") + "'";

@@ -33,7 +33,7 @@ namespace IPTables.Net.Iptables.Modules.Polyfill
             if (ReferenceEquals(this, other)) return true;
             if (_data.Count != other._data.Count || _data.Keys.Except(other._data.Keys).Any()) return false;
             return _not.All(thisPair => other._not[thisPair.Key] == thisPair.Value) && _data.All(thisPair =>
-                thisPair.Value.All((a) => other._data[thisPair.Key].Contains(a)));
+                thisPair.Value.SequenceEqual(other._data[thisPair.Key]));
         }
 
         public bool NeedsLoading => true;
@@ -47,7 +47,7 @@ namespace IPTables.Net.Iptables.Modules.Polyfill
             for (var i = 1; i <= parser.GetRemainingArgs(); i++)
             {
                 var arg = parser.GetNextArg(i);
-                if (arg[0] == '-') return i - 1;
+                if ((arg == "!" && !parser.IsLiteralArgument(i)) || (arg.Length != 0 && arg[0] == '-')) return i - 1;
                 _data[current].Add(arg);
             }
 
@@ -98,8 +98,9 @@ namespace IPTables.Net.Iptables.Modules.Polyfill
             var hash = 0;
             foreach (var pair in _data)
             {
-                var values = pair.Value.Distinct().Aggregate(0, (valueHash, value) => valueHash ^ value.GetHashCode());
-                hash ^= HashCode.Combine(pair.Key, _not[pair.Key], values);
+                var values = new HashCode();
+                foreach (var value in pair.Value) values.Add(value, StringComparer.Ordinal);
+                hash ^= HashCode.Combine(pair.Key, _not[pair.Key], values.ToHashCode());
             }
             return hash;
         }

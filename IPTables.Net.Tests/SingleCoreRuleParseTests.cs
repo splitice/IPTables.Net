@@ -95,7 +95,7 @@ public class SingleCoreRuleParseTests
                 yield return new("-A INPUT " + option, version);
 
             foreach (var option in new[] { "--set-counters", "-c" })
-                foreach (var value in new[] { "1", "bad 1", "1 bad", "-1 0", "0 -1", "4294967296 0", "0 4294967296" })
+                foreach (var value in new[] { "1", "bad 1", "1 bad", "-1 0", "0 -1", "18446744073709551616 0", "0 18446744073709551616" })
                     yield return new($"-A INPUT {option} {value}", version);
 
             foreach (var option in new[] { "--source", "-s", "--destination", "-d" })

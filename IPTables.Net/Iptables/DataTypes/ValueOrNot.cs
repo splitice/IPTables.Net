@@ -65,6 +65,9 @@ namespace IPTables.Net.Iptables.DataTypes
             if (Not) built += "! ";
             built += optionKey;
 
+            // An explicit empty override denotes a flag with no argument.
+            // An empty string stored in Value still needs a quoted argument.
+            if (value == string.Empty) return built;
             if (value == null) value = Value.ToString();
 
             if (escape) value = ShellHelper.EscapeArguments(value);
