@@ -26,7 +26,7 @@ namespace IPTables.Net.Iptables.DataTypes
             return new UInt32Masked(FlexibleUInt32.Parse(p[0]), FlexibleUInt32.Parse(p[1]));
         }
 
-        public override string ToString() => Format(Value & Mask);
+        public override string ToString() => Format(Value);
 
         // --set-xmark clears the masked bits, then XORs the entire value.
         internal string ToXMarkString() => Format(Value);

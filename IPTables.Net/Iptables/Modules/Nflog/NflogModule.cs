@@ -1,4 +1,5 @@
-﻿using System;
+using IPTables.Net.Iptables.DataTypes;
+using System;
 using System.Collections.Generic;
 using System.Text;
 using IPTables.Net.Iptables.Helpers;
@@ -16,7 +17,7 @@ namespace IPTables.Net.Iptables.Modules.Nflog
 
         public int LogGroup = 0;
         public string LogPrefix;
-        public int? LogRange = null;
+        public long? LogRange = null;
         public int LogThreshold = 1;
 
 
@@ -32,13 +33,13 @@ namespace IPTables.Net.Iptables.Modules.Nflog
                     LogPrefix = parser.GetNextArg();
                     return 1;
                 case OptionGroupLong:
-                    LogGroup = int.Parse(parser.GetNextArg());
+                    LogGroup = checked((int)FlexibleUInt32.Parse(parser.GetNextArg()));
                     return 1;
                 case OptionRangeLong:
-                    LogRange = int.Parse(parser.GetNextArg());
+                    LogRange = FlexibleUInt32.Parse(parser.GetNextArg());
                     return 1;
                 case OptionThresholdLong:
-                    LogThreshold = int.Parse(parser.GetNextArg());
+                    LogThreshold = checked((int)FlexibleUInt32.Parse(parser.GetNextArg()));
                     return 1;
             }
 

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
@@ -100,7 +100,7 @@ namespace IPTables.Net.Iptables.Modules.Limit
                     return 1;
 
                 case OptionLimitBurst:
-                    Burst = int.Parse(parser.GetNextArg());
+                    Burst = checked((int)FlexibleUInt32.Parse(parser.GetNextArg()));
                     return 1;
             }
 

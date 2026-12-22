@@ -7,10 +7,12 @@ namespace IPTables.Net.Iptables.DataTypes
     {
         public static int Parse(string number)
         {
-            if (number.Length > 2 && number.Substring(0, 2) == "0x")
-                return int.Parse(number.Substring(2), NumberStyles.HexNumber);
-
-            return int.Parse(number);
+            ArgumentNullException.ThrowIfNull(number);
+            // Signed callers store native unsigned mark/mask bits in an int.
+            // Retain support for existing programmatic signed decimal values.
+            if (number.TrimStart().StartsWith("-", StringComparison.Ordinal))
+                return int.Parse(number, NumberStyles.Integer, CultureInfo.InvariantCulture);
+            return unchecked((int)FlexibleUInt32.Parse(number));
         }
     }
 }

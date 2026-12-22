@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
@@ -52,12 +52,12 @@ namespace IPTables.Net.Iptables.Modules.Tcp
             {
                 case OptionSourcePortLong:
                 case OptionSourcePortShort:
-                    SourcePort.Set(not, PortOrRange.Parse(parser.GetNextArg(), ':'));
+                    SourcePort.Set(not, PortOrRange.Parse(parser.GetNextArg(), ':', true));
                     return 1;
 
                 case OptionDestinationPortLong:
                 case OptionDestinationPortShort:
-                    DestinationPort.Set(not, PortOrRange.Parse(parser.GetNextArg(), ':'));
+                    DestinationPort.Set(not, PortOrRange.Parse(parser.GetNextArg(), ':', true));
                     return 1;
 
                 case OptionDestinationTcpFlags:
@@ -70,7 +70,7 @@ namespace IPTables.Net.Iptables.Modules.Tcp
                     return 0;
 
                 case OptionTcpOption:
-                    TcpOption.Set(not, int.Parse(parser.GetNextArg()));
+                    TcpOption.Set(not, checked((int)FlexibleUInt32.Parse(parser.GetNextArg())));
                     return 1;
             }
 

@@ -9,8 +9,9 @@ namespace IPTables.Net.Iptables.DataTypes
 {
     public struct IPPortOrRange : IEquatable<IPPortOrRange>
     {
+        private const string PortPattern = @"[+]?(?:0[xX][0-9a-fA-F]+|[0-9]+)(?:-[+]?(?:0[xX][0-9a-fA-F]+|[0-9]+))?";
         private static Regex ParsePattern = new Regex(
-            @"^(?:(?:(?:\[(?<ip1_1>[0-9a-fA-F\:\.]+)\]-)?\[(?<ip2_1>[0-9a-fA-F\:\.]+)\](?::(?<port_1>[0-9\-]+))?)|(?:(?:(?<ip1_2>[0-9\.]+)-)?(?<ip2_2>[0-9\.]+)(?::(?<port_2>[0-9\-]+))?)|(?:(?:(?<ip1_3>[0-9a-fA-F\:\.]+)-)?(?<ip2_3>[0-9a-fA-F\:\.]+)))$");
+            $@"^(?:(?:(?:\[(?<ip1_1>[0-9a-fA-F\:\.]+)\]-)?\[(?<ip2_1>[0-9a-fA-F\:\.]+)\](?::(?<port_1>{PortPattern}))?)|(?:(?:(?<ip1_2>[0-9\.]+)-)?(?<ip2_2>[0-9\.]+)(?::(?<port_2>{PortPattern}))?)|(?:(?:(?<ip1_3>[0-9a-fA-F\:\.]+)-)?(?<ip2_3>[0-9a-fA-F\:\.]+)))$");
 
         private readonly IPAddress _lowerAddress;
         private readonly IPAddress _upperAddress;
@@ -119,7 +120,7 @@ namespace IPTables.Net.Iptables.DataTypes
             if (lowerIp == null) lowerIp = upperIp;
 
             if (port == null) return new IPPortOrRange(lowerIp, upperIp);
-            return new IPPortOrRange(lowerIp, upperIp, PortOrRange.Parse(port, '-'), true);
+            return new IPPortOrRange(lowerIp, upperIp, PortOrRange.Parse(port, '-', true), true);
         }
     }
 }

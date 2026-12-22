@@ -41,11 +41,17 @@ namespace IPTables.Net.Iptables.DataTypes
 
         public static PortOrRange Parse(string getNextArg, char splitChar)
         {
+            return Parse(getNextArg, splitChar, false);
+        }
+
+        public static PortOrRange Parse(string getNextArg, char splitChar, bool nativeBaseZero)
+        {
+            uint ParseValue(string text) => nativeBaseZero ? FlexibleUInt32.Parse(text) : uint.Parse(text);
             var split = getNextArg.Split(new[] {splitChar});
-            if (split.Length == 1) return new PortOrRange(uint.Parse(split[0]), splitChar);
+            if (split.Length == 1) return new PortOrRange(ParseValue(split[0]), splitChar);
 
             if (split.Length != 2) throw new FormatException("Expected one value or two range endpoints");
-            return new PortOrRange(uint.Parse(split[0]), uint.Parse(split[1]), splitChar);
+            return new PortOrRange(ParseValue(split[0]), ParseValue(split[1]), splitChar);
         }
 
         public bool Equals(PortOrRange other)

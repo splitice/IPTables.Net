@@ -1,4 +1,5 @@
-﻿using System;
+using IPTables.Net.Iptables.DataTypes;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
@@ -35,7 +36,7 @@ namespace IPTables.Net.Iptables.Modules.TcpMss
                     ClampMssToPmtu = true;
                     return 0;
                 case OptionSetMss:
-                    SetMss = int.Parse(parser.GetNextArg());
+                    SetMss = checked((int)FlexibleUInt32.Parse(parser.GetNextArg()));
                     return 1;
             }
 

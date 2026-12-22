@@ -1,4 +1,5 @@
-﻿using System;
+using IPTables.Net.Iptables.DataTypes;
+using System;
 using System.Collections.Generic;
 using System.Text;
 using IPTables.Net.Iptables.Helpers;
@@ -24,7 +25,7 @@ namespace IPTables.Net.Iptables.Modules.Nfqueue
             switch (parser.GetCurrentArg())
             {
                 case OptionQueueNumber:
-                    Num = int.Parse(parser.GetNextArg());
+                    Num = checked((int)FlexibleUInt32.Parse(parser.GetNextArg()));
                     return 1;
                 case OptionQueueBypass:
                     Bypass = true;

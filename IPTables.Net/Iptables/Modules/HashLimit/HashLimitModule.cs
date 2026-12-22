@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
@@ -47,10 +47,10 @@ namespace IPTables.Net.Iptables.Modules.HashLimit
         public string Mode { get; set; } = "";
         public int SrcMask { get; set; }
         public int DstMask { get; set; }
-        public int HtableSize { get; set; } = 65000;
-        public int HtableMax { get; set; } = 200000;
-        public int HtableExpire { get; set; } = 10000;
-        public int HtableGcInterval { get; set; } = 1000;
+        public long HtableSize { get; set; } = 65000;
+        public long HtableMax { get; set; } = 200000;
+        public long HtableExpire { get; set; } = 10000;
+        public long HtableGcInterval { get; set; } = 1000;
 
         public char Scale
         {
@@ -144,14 +144,20 @@ namespace IPTables.Net.Iptables.Modules.HashLimit
 
         public bool NeedsLoading => true;
 
-        private static ulong ParseAmount(string text, out char scale)
+        private static ulong ParseAmount(string text, out char scale, bool nativeBaseZero = false)
         {
             text = text.ToLowerInvariant();
             scale = 'b';
+            if (nativeBaseZero)
+            {
+                // Parse a complete integer first: the final 'b' in 0xab is a hex digit.
+                try { return FlexibleUInt64.Parse(text); }
+                catch (FormatException) { }
+            }
             if (text.EndsWith("b", StringComparison.Ordinal)) text = text.Substring(0, text.Length - 1);
             if (text.Length != 0 && (text[^1] == 'k' || text[^1] == 'm' || text[^1] == 'g'))
             { scale = text[^1]; text = text.Substring(0, text.Length - 1); }
-            return ulong.Parse(text);
+            return nativeBaseZero ? FlexibleUInt64.Parse(text) : ulong.Parse(text);
         }
 
         public int Feed(CommandParser parser, bool not)
@@ -163,22 +169,22 @@ namespace IPTables.Net.Iptables.Modules.HashLimit
                     Mode = parser.GetNextArg();
                     return 1;
                 case OptionHashLimitSrcMask:
-                    SrcMask = int.Parse(parser.GetNextArg());
+                    SrcMask = checked((int)FlexibleUInt32.Parse(parser.GetNextArg()));
                     return 1;
                 case OptionHashLimitDstMask:
-                    DstMask = int.Parse(parser.GetNextArg());
+                    DstMask = checked((int)FlexibleUInt32.Parse(parser.GetNextArg()));
                     return 1;
                 case OptionHashLimitHtableSize:
-                    HtableSize = int.Parse(parser.GetNextArg());
+                    HtableSize = FlexibleUInt32.Parse(parser.GetNextArg());
                     return 1;
                 case OptionHashLimitHtableMax:
-                    HtableMax = int.Parse(parser.GetNextArg());
+                    HtableMax = FlexibleUInt32.Parse(parser.GetNextArg());
                     return 1;
                 case OptionHashLimitHtableExpire:
-                    HtableExpire = int.Parse(parser.GetNextArg());
+                    HtableExpire = FlexibleUInt32.Parse(parser.GetNextArg());
                     return 1;
                 case OptionHashLimitHtableGcInterval:
-                    HtableGcInterval = int.Parse(parser.GetNextArg());
+                    HtableGcInterval = FlexibleUInt32.Parse(parser.GetNextArg());
                     return 1;
 
                 case OptionHashLimitName:
@@ -212,7 +218,7 @@ namespace IPTables.Net.Iptables.Modules.HashLimit
                     return 1;
 
                 case OptionHashLimitBurst:
-                    Burst = ParseAmount(parser.GetNextArg(), out var burstScale);
+                    Burst = ParseAmount(parser.GetNextArg(), out var burstScale, true);
                     _burstScale = burstScale;
 
                     return 1;
@@ -465,10 +471,10 @@ namespace IPTables.Net.Iptables.Modules.HashLimit
                 hashCode = (hashCode * 397) ^ (Mode != null ? Mode.GetHashCode() : 0);
                 hashCode = (hashCode * 397) ^ SrcMask;
                 hashCode = (hashCode * 397) ^ DstMask;
-                hashCode = (hashCode * 397) ^ HtableSize;
-                hashCode = (hashCode * 397) ^ HtableMax;
-                hashCode = (hashCode * 397) ^ HtableExpire;
-                hashCode = (hashCode * 397) ^ HtableGcInterval;
+                hashCode = (hashCode * 397) ^ HtableSize.GetHashCode();
+                hashCode = (hashCode * 397) ^ HtableMax.GetHashCode();
+                hashCode = (hashCode * 397) ^ HtableExpire.GetHashCode();
+                hashCode = (hashCode * 397) ^ HtableGcInterval.GetHashCode();
                 return hashCode;
             }
         }

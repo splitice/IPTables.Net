@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
@@ -53,10 +53,10 @@ namespace IPTables.Net.Iptables.Modules.Statistic
                     Probability = new ValueOrNot<float>(float.Parse(parser.GetNextArg(), NumberStyles.Float, CultureInfo.InvariantCulture), not);
                     return 1;
                 case OptionPacketLong:
-                    Packet = uint.Parse(parser.GetNextArg());
+                    Packet = FlexibleUInt32.Parse(parser.GetNextArg());
                     return 1;
                 case OptionEveryLong:
-                    Every = new ValueOrNot<uint>(uint.Parse(parser.GetNextArg()), not);
+                    Every = new ValueOrNot<uint>(FlexibleUInt32.Parse(parser.GetNextArg()), not);
                     return 1;
             }
 

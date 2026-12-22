@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
@@ -34,7 +34,7 @@ namespace IPTables.Net.Iptables.Modules.Recent
         public bool Rsource = true;
 
         public bool Rttl;
-        public int? Seconds = null;
+        public long? Seconds = null;
         public IPAddress Mask = IPAddress.Broadcast;
         private int _version;
 
@@ -93,13 +93,13 @@ namespace IPTables.Net.Iptables.Modules.Recent
                     Mode = new ValueOrNot<RecentMode>(RecentMode.Remove, not);
                     return 0;
                 case OptionSecondsLong:
-                    Seconds = int.Parse(parser.GetNextArg());
+                    Seconds = FlexibleUInt32.Parse(parser.GetNextArg());
                     return 1;
                 case OptionReapLong:
                     Reap = true;
                     return 0;
                 case OptionHitcountLong:
-                    HitCount = int.Parse(parser.GetNextArg());
+                    HitCount = checked((int)FlexibleUInt32.Parse(parser.GetNextArg()));
                     return 1;
                 case OptionRttlLong:
                     Rttl = true;

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
 using IPTables.Net.Exceptions;
@@ -88,10 +88,10 @@ namespace IPTables.Net.Iptables.Modules.StringMatch
                         throw new IpTablesNetException("Unknown algorithm: " + alg);
                     return 1;
                 case OptionFromLong:
-                    From = int.Parse(parser.GetNextArg());
+                    From = checked((int)FlexibleUInt32.Parse(parser.GetNextArg()));
                     return 1;
                 case OptionToLong:
-                    To = int.Parse(parser.GetNextArg());
+                    To = checked((int)FlexibleUInt32.Parse(parser.GetNextArg()));
                     return 1;
                 case OptionStringLong:
                     Pattern = new ValueOrNot<string>(parser.GetNextArg(), not);

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
@@ -131,7 +131,7 @@ namespace IPTables.Net.Iptables.Modules.Multiport
         private HashSet<PortOrRange> ParseListOfPortOrRanges(string csv)
         {
             var ret = new HashSet<PortOrRange>();
-            foreach (var a in csv.Split(new[] {','})) ret.Add(PortOrRange.Parse(a, ':'));
+            foreach (var a in csv.Split(new[] {','})) ret.Add(PortOrRange.Parse(a, ':', true));
             return ret;
         }
 
